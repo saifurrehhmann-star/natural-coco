@@ -409,7 +409,12 @@ export async function createCustomer(customer: Partial<Customer>): Promise<Custo
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || 'Failed to create customer');
+      const msg = errData.error || 'Failed to create customer';
+      const clientErr = new Error(msg) as Error & { isClientError?: boolean };
+      if (res.status >= 400 && res.status < 500) {
+        clientErr.isClientError = true;
+      }
+      throw clientErr;
     }
     const created = await res.json();
     try {
@@ -422,6 +427,9 @@ export async function createCustomer(customer: Partial<Customer>): Promise<Custo
     }
     return created;
   } catch (err: unknown) {
+    if ((err as { isClientError?: boolean })?.isClientError) {
+      throw err;
+    }
     console.warn('Backend create customer failed, storing locally:', err);
     const newCust: Customer = {
       id: customer.id || 'cust-' + Date.now(),

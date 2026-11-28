@@ -51,30 +51,30 @@ export function CategoryProductsModal({
   if (!open || !category) return null;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative flex flex-col h-[90vh] w-full max-w-5xl rounded-3xl bg-cream-50 shadow-lift border border-palm-200 overflow-hidden">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-2.5 sm:p-6 bg-palm-950/60 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="relative flex flex-col h-[92dvh] w-full max-w-5xl rounded-3xl bg-cream-50 shadow-lift border border-palm-200 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-palm-200/80 bg-white px-5 py-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-palm-100 text-palm-700 shadow-soft">
-              <CategoryIcon emoji={category.emoji} size={24} />
+        <div className="shrink-0 flex items-center justify-between gap-2.5 border-b border-palm-200/80 bg-white px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <span className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-palm-100 text-palm-700 shadow-soft">
+              <CategoryIcon emoji={category.emoji} size={22} />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-palm-900">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-display text-lg sm:text-2xl font-extrabold text-palm-900 truncate">
                   {category.name}
                 </h2>
-                <span className="chip bg-palm-100 text-palm-800 text-[10px] font-bold py-0.5 px-2">
+                <span className="chip shrink-0 bg-palm-100 text-palm-800 text-[10px] font-bold py-0.5 px-2 whitespace-nowrap">
                   {products.length} {products.length === 1 ? 'Product' : 'Products'}
                 </span>
               </div>
-              <p className="text-xs text-palm-500 line-clamp-1">{category.tagline}</p>
+              <p className="text-xs text-palm-500 truncate">{category.tagline}</p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-palm-200 text-palm-500 hover:text-palm-900 hover:bg-palm-50 transition cursor-pointer"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-palm-200 text-palm-500 hover:text-palm-900 hover:bg-palm-50 transition cursor-pointer"
             aria-label="Close"
           >
             <X size={18} />
@@ -82,32 +82,35 @@ export function CategoryProductsModal({
         </div>
 
         {/* Toolbar: Search and Sort */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white/70 px-5 py-3 border-b border-palm-200/60">
-          <div className="relative flex-1 max-w-md">
-            <Search size={15} className="absolute left-3.5 top-2.5 text-palm-400" />
+        <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 bg-white/70 px-4 sm:px-5 py-3 border-b border-palm-200/60">
+          <div className="relative flex-1 sm:max-w-md">
+            <Search size={15} className="absolute left-3.5 top-3 sm:top-2.5 text-palm-400" />
             <input
               type="text"
               placeholder={`Search within ${category.name}...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-2xl border border-palm-200 bg-cream-50/80 py-2 pl-9 pr-3 text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
+              className="w-full rounded-2xl border border-palm-200 bg-cream-50/80 py-2 pl-9 pr-14 text-base sm:text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-2.5 text-palm-400 hover:text-palm-700 text-xs"
+                className="absolute right-3 top-2.5 text-palm-400 hover:text-palm-700 text-xs font-semibold"
               >
                 Clear
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <ArrowUpDown size={14} className="text-palm-500" />
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-palm-500 sm:hidden">
+              <ArrowUpDown size={14} /> Sort by:
+            </span>
+            <ArrowUpDown size={14} className="hidden sm:block text-palm-500" />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="rounded-2xl border border-palm-200 bg-white px-3 py-1.5 text-xs font-semibold text-palm-800 outline-none cursor-pointer focus:border-palm-500"
+              className="rounded-2xl border border-palm-200 bg-white px-3 py-2 sm:py-1.5 text-base sm:text-xs font-semibold text-palm-800 outline-none cursor-pointer focus:border-palm-500"
             >
               <option value="featured">Featured / Default</option>
               <option value="price-asc">Price: Low to High</option>
@@ -118,7 +121,7 @@ export function CategoryProductsModal({
         </div>
 
         {/* Content area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll p-3.5 sm:p-6 pb-safe no-scrollbar">
           {filteredProducts.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-center">
               <Search size={36} className="text-palm-300" />
@@ -133,7 +136,7 @@ export function CategoryProductsModal({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
               {filteredProducts.map((p, idx) => (
                 <ProductCard
                   key={p.id}
@@ -141,6 +144,7 @@ export function CategoryProductsModal({
                   onOpen={onOpenProduct}
                   onQuickAdd={onQuickAdd}
                   index={idx}
+                  fullWidth
                 />
               ))}
             </div>

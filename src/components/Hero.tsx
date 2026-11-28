@@ -29,7 +29,8 @@ const toneEyebrow: Record<HeroSlide['tone'], string> = {
 export function Hero({ variant, slides: propSlides, onCta }: Props) {
   const [index, setIndex] = useState(0);
   const [dragX, setDragX] = useState(0);
-  const touchStartX = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const gestureAxis = useRef<'x' | 'y' | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const slides = propSlides && propSlides.length > 0 ? propSlides : HERO_SLIDES;
   const count = slides.length;
@@ -46,29 +47,63 @@ export function Hero({ variant, slides: propSlides, onCta }: Props) {
   }, [variant, count]);
 
   useEffect(() => {
+    let rafId = 0;
     const onScroll = () => {
-      if (!trackRef.current) return;
-      const y = window.scrollY;
-      if (y < 700) trackRef.current.style.setProperty('--drift', `${y * 0.12}px`);
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (!trackRef.current) return;
+        if (window.innerWidth < 640) {
+          trackRef.current.style.setProperty('--drift', '0px');
+          return;
+        }
+        const y = window.scrollY;
+        if (y < 700) trackRef.current.style.setProperty('--drift', `${y * 0.12}px`);
+      });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const onTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
+    const t = e.touches[0];
+    touchStart.current = { x: t.clientX, y: t.clientY };
+    gestureAxis.current = null;
   };
   const onTouchMove = (e: React.TouchEvent) => {
-    if (touchStartX.current === null) return;
-    setDragX(e.touches[0].clientX - touchStartX.current);
+    if (!touchStart.current) return;
+    if (gestureAxis.current === 'y') return;
+
+    const t = e.touches[0];
+    const dx = t.clientX - touchStart.current.x;
+    const dy = t.clientY - touchStart.current.y;
+
+    if (gestureAxis.current === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        gestureAxis.current = 'y';
+        return;
+      }
+      gestureAxis.current = 'x';
+    }
+
+    if (gestureAxis.current === 'x') {
+      setDragX(dx);
+    }
   };
   const onTouchEnd = () => {
-    if (Math.abs(dragX) > 50) go(dragX > 0 ? -1 : 1);
+    if (gestureAxis.current === 'x' && Math.abs(dragX) > 50) {
+      go(dragX > 0 ? -1 : 1);
+    }
     setDragX(0);
-    touchStartX.current = null;
+    touchStart.current = null;
+    gestureAxis.current = null;
   };
 
-  if (variant === 'cards') return <CardHero onCta={onCta} />;
+  if (variant === 'cards') return <CardHero slides={slides} onCta={onCta} />;
 
   return (
     <section id="home" className="relative pt-16">
@@ -90,13 +125,17 @@ export function Hero({ variant, slides: propSlides, onCta }: Props) {
         style={{ ['--drift' as string]: '0px' }}
       >
         <div
-          className="relative overflow-hidden rounded-4xl sm:rounded-5xl"
+          className="relative overflow-hidden rounded-4xl sm:rounded-5xl touch-pan-y"
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
+          onTouchCancel={onTouchEnd}
         >
           <div
-            className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className={cn(
+              'flex ease-[cubic-bezier(0.22,1,0.36,1)]',
+              dragX === 0 && 'transition-transform duration-700'
+            )}
             style={{
               transform: `translateX(calc(${-index * 100}% + ${dragX}px))`,
             }}
@@ -160,7 +199,7 @@ function FullSlide({
   return (
     <div
       className={cn(
-        'relative flex min-h-[58vh] items-end overflow-hidden bg-gradient-to-br sm:min-h-[64vh]',
+        'relative flex min-h-[52vh] items-end overflow-hidden bg-gradient-to-br sm:min-h-[64vh]',
         toneBg[slide.tone]
       )}
     >
@@ -174,30 +213,30 @@ function FullSlide({
         )}
         style={{ transform: `translateY(var(--drift)) scale(${active ? 1.05 : 1})` }}
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-      <div className="relative z-10 w-full p-5 sm:p-10">
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+      <div className="relative z-10 w-full p-4 sm:p-10">
         <div className={cn('max-w-xl', toneText[slide.tone])}>
           <span
             className={cn(
-              'chip bg-white/20 text-[11px] uppercase tracking-wider backdrop-blur',
+              'chip bg-white/20 text-[10px] sm:text-[11px] uppercase tracking-wider backdrop-blur',
               toneEyebrow[slide.tone]
             )}
           >
             {slide.eyebrow}
           </span>
-          <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] text-balance sm:text-5xl">
+          <h1 className="mt-2.5 sm:mt-3 text-2xl sm:text-5xl font-extrabold leading-[1.12] text-balance">
             {slide.title}
           </h1>
-          <p className="mt-2 max-w-md text-sm opacity-90 sm:text-lg">{slide.subtitle}</p>
-          <div className="mt-4 flex items-center gap-3">
-            <span className="rounded-full bg-white/95 px-4 py-1.5 text-lg font-extrabold text-palm-900 shadow-soft">
+          <p className="mt-2 max-w-md text-xs sm:text-lg opacity-90">{slide.subtitle}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <span className="rounded-full bg-white/95 px-3.5 py-1.5 sm:px-4 text-sm sm:text-lg font-extrabold text-palm-900 shadow-soft whitespace-nowrap">
               {slide.price}
             </span>
             <button
               onClick={onCta}
-              className="btn-primary"
+              className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap"
             >
-              {slide.cta} <ArrowRight size={18} />
+              {slide.cta} <ArrowRight size={17} />
             </button>
           </div>
         </div>
@@ -225,7 +264,7 @@ function SplitSlide({
     >
       <div
         className={cn(
-          'relative order-2 flex items-center justify-center p-6 sm:p-10',
+          'relative order-2 flex items-center justify-center p-4 pt-0 sm:p-10',
           imageFirst ? 'sm:order-1' : 'sm:order-2'
         )}
       >
@@ -234,7 +273,7 @@ function SplitSlide({
           alt={slide.title}
           loading="eager"
           className={cn(
-            'h-56 w-full rounded-3xl object-cover shadow-lift transition-transform duration-700 ease-out sm:h-[26rem]',
+            'h-48 w-full rounded-3xl object-cover shadow-lift transition-transform duration-700 ease-out sm:h-[26rem]',
             active ? 'scale-100' : 'scale-95'
           )}
           style={{ transform: `translateY(var(--drift))` }}
@@ -242,29 +281,29 @@ function SplitSlide({
       </div>
       <div
         className={cn(
-          'relative order-1 flex flex-col justify-center p-6 sm:p-12',
+          'relative order-1 flex flex-col justify-center p-5 sm:p-12',
           imageFirst ? 'sm:order-2' : 'sm:order-1',
           toneText[slide.tone]
         )}
       >
         <span
           className={cn(
-            'chip w-fit bg-white/20 text-[11px] uppercase tracking-wider backdrop-blur',
+            'chip w-fit bg-white/20 text-[10px] sm:text-[11px] uppercase tracking-wider backdrop-blur',
             toneEyebrow[slide.tone]
           )}
         >
           {slide.eyebrow}
         </span>
-        <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] text-balance sm:text-4xl">
+        <h1 className="mt-2.5 sm:mt-3 text-2xl sm:text-4xl font-extrabold leading-[1.12] text-balance">
           {slide.title}
         </h1>
-        <p className="mt-2 max-w-md text-sm opacity-90 sm:text-base">{slide.subtitle}</p>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <span className="rounded-full bg-white/95 px-4 py-1.5 text-lg font-extrabold text-palm-900 shadow-soft">
+        <p className="mt-2 max-w-md text-xs sm:text-base opacity-90">{slide.subtitle}</p>
+        <div className="mt-4 sm:mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <span className="rounded-full bg-white/95 px-3.5 py-1.5 sm:px-4 text-sm sm:text-lg font-extrabold text-palm-900 shadow-soft whitespace-nowrap">
             {slide.price}
           </span>
-          <button onClick={onCta} className="btn-primary">
-            {slide.cta} <ArrowRight size={18} />
+          <button onClick={onCta} className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap">
+            {slide.cta} <ArrowRight size={17} />
           </button>
         </div>
       </div>
@@ -272,7 +311,7 @@ function SplitSlide({
   );
 }
 
-function CardHero({ onCta }: { onCta: () => void }) {
+function CardHero({ slides, onCta }: { slides: HeroSlide[]; onCta: () => void }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const scrollByCard = (dir: number) => {
     const el = scrollerRef.current;
@@ -313,13 +352,13 @@ function CardHero({ onCta }: { onCta: () => void }) {
       </div>
       <div
         ref={scrollerRef}
-        className="mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-3 no-scrollbar sm:px-6"
+        className="mt-4 flex snap-x snap-mandatory gap-3.5 sm:gap-4 overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y px-4 pb-3 no-scrollbar sm:px-6"
       >
-        {HERO_SLIDES.map((s) => (
+        {slides.map((s) => (
           <article
             key={s.id}
             data-card
-            className="snap-start shrink-0 w-[80vw] max-w-sm overflow-hidden rounded-3xl bg-white shadow-card sm:w-[22rem]"
+            className="snap-start shrink-0 w-[84vw] max-w-sm overflow-hidden rounded-3xl bg-white shadow-card sm:w-[22rem]"
           >
             <div className="relative h-44 overflow-hidden">
               <img src={s.image} alt={s.title} loading="lazy" className="h-full w-full object-cover" />
@@ -329,10 +368,10 @@ function CardHero({ onCta }: { onCta: () => void }) {
             </div>
             <div className="p-4">
               <h3 className="text-lg font-extrabold leading-tight text-palm-900">{s.title}</h3>
-              <p className="mt-1 text-sm text-palm-600">{s.subtitle}</p>
-              <div className="mt-3 flex items-center justify-between">
-                <span className="text-lg font-extrabold text-coral-600">{s.price}</span>
-                <button onClick={onCta} className="btn-primary px-4 py-2 text-sm">
+              <p className="mt-1 text-xs sm:text-sm text-palm-600 line-clamp-2">{s.subtitle}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-base sm:text-lg font-extrabold text-coral-600">{s.price}</span>
+                <button onClick={onCta} className="btn-primary px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
                   {s.cta}
                 </button>
               </div>

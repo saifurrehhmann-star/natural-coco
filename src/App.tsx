@@ -119,14 +119,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // lock body scroll while an overlay is open
+  // lock background scroll while any overlay or category modal is open
   useEffect(() => {
-    const open = overlay !== null;
+    const open = overlay !== null || selectedSeeAllCategory !== null;
+    document.documentElement.style.overflow = open ? 'hidden' : '';
     document.body.style.overflow = open ? 'hidden' : '';
+    document.documentElement.style.overscrollBehaviorY = open ? 'contain' : '';
     return () => {
+      document.documentElement.style.overflow = '';
       document.body.style.overflow = '';
+      document.documentElement.style.overscrollBehaviorY = '';
     };
-  }, [overlay]);
+  }, [overlay, selectedSeeAllCategory]);
 
   // Dynamically filter categories & products based on city visibility
   const visibleCategories = useMemo(() => {
@@ -177,7 +181,11 @@ export default function App() {
     (o: OrderDetails) => {
       recordOrder(o);
       setOrder(o);
-      trackPurchase(o);
+      try {
+        trackPurchase(o);
+      } catch (err) {
+        console.warn('Purchase tracking failed:', err);
+      }
       clearCart();
       setOverlay('confirmation');
     },
@@ -199,7 +207,7 @@ export default function App() {
   }, [overlay]);
 
   return (
-    <div className="min-h-screen bg-cream-50">
+    <div className="min-h-screen bg-cream-50 overflow-x-clip">
       <Header
         location={location}
         cartCount={cartCount}
@@ -278,7 +286,12 @@ export default function App() {
         <AboutSection />
       </main>
 
-      <Footer logo={settings.logo} brandName={settings.name} brandAbout={settings.about} />
+      <Footer
+        logo={settings.logo}
+        brandName={settings.name}
+        brandAbout={settings.about}
+        hasFloatingBar={barVisible && items.length > 0}
+      />
 
       <FloatingCartBar
         items={items}

@@ -81,14 +81,14 @@ export function AdminAnalyticsSettings({
   return (
     <div className="space-y-6 max-w-5xl mx-auto animate-fadeIn">
       {/* HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-palm-200/80 shadow-card">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-3xl border border-palm-200/80 shadow-card">
         <div>
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-palm-800 text-white shadow-soft">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-palm-800 text-white shadow-soft">
               <Activity size={20} className="text-coral-400" />
             </div>
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-950">
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-3xl font-extrabold tracking-tight text-palm-950">
                 Analytics & Tracking Pixels
               </h1>
               <p className="text-xs text-palm-600 font-medium">
@@ -224,7 +224,7 @@ export function AdminAnalyticsSettings({
       )}
 
       {/* STATUS OVERVIEW CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         {/* GA4 CARD SUMMARY */}
         <div className="rounded-2xl border border-palm-200 bg-white p-4 shadow-xs flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -299,13 +299,13 @@ export function AdminAnalyticsSettings({
       </div>
 
       {/* 1. GOOGLE ANALYTICS 4 (GA4) SECTION */}
-      <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-4">
+      <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-palm-100 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 text-white shadow-soft">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-soft">
               <Activity size={16} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-display text-base font-extrabold text-palm-950">
                 Google Analytics 4 (GA4)
               </h3>
@@ -315,9 +315,9 @@ export function AdminAnalyticsSettings({
           <button
             type="button"
             onClick={() => setShowGaGuide(!showGaGuide)}
-            className="text-xs font-bold text-palm-700 hover:text-palm-900 flex items-center gap-1 cursor-pointer"
+            className="self-start sm:self-auto text-xs font-bold text-palm-700 hover:text-palm-900 flex items-center gap-1 cursor-pointer py-1"
           >
-            <HelpCircle size={14} className="text-amber-600" />
+            <HelpCircle size={14} className="text-amber-600 shrink-0" />
             <span>{showGaGuide ? 'Hide Instructions' : 'How to find your GA4 ID'}</span>
             {showGaGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
@@ -325,14 +325,14 @@ export function AdminAnalyticsSettings({
 
         {/* GA4 GUIDE ACCORDION */}
         {showGaGuide && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs space-y-2 text-amber-950">
-            <div className="font-extrabold flex items-center justify-between">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4 text-xs space-y-2 text-amber-950">
+            <div className="font-extrabold flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <span>Step-by-Step: How to connect Google Analytics 4 in 60 seconds:</span>
               <a
                 href="https://analytics.google.com/"
                 target="_blank"
                 rel="noreferrer"
-                className="text-amber-800 underline font-bold flex items-center gap-1 hover:text-amber-950"
+                className="text-amber-800 underline font-bold flex items-center gap-1 hover:text-amber-950 shrink-0"
               >
                 <span>analytics.google.com</span>
                 <ExternalLink size={12} />
@@ -359,7 +359,7 @@ export function AdminAnalyticsSettings({
                 value={googleAnalyticsId}
                 onChange={(e) => setGoogleAnalyticsId(e.target.value)}
                 placeholder="G-XXXXXXXXXX"
-                className="checkout-input py-2.5 text-xs font-mono pr-20"
+                className="checkout-input py-2.5 text-base sm:text-xs font-mono pr-20"
               />
               {googleAnalyticsId && (
                 <button
@@ -402,13 +402,13 @@ export function AdminAnalyticsSettings({
       </div>
 
       {/* 2. GOOGLE SITE KIT & SEARCH CONSOLE SECTION */}
-      <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-4">
+      <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-palm-100 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-soft">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-soft">
               <Globe size={16} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-display text-base font-extrabold text-palm-950">
                 Google Site Kit & Search Console Verification
               </h3>
@@ -418,9 +418,9 @@ export function AdminAnalyticsSettings({
           <button
             type="button"
             onClick={() => setShowSiteKitGuide(!showSiteKitGuide)}
-            className="text-xs font-bold text-palm-700 hover:text-palm-900 flex items-center gap-1 cursor-pointer"
+            className="self-start sm:self-auto text-xs font-bold text-palm-700 hover:text-palm-900 flex items-center gap-1 cursor-pointer py-1"
           >
-            <HelpCircle size={14} className="text-blue-600" />
+            <HelpCircle size={14} className="text-blue-600 shrink-0" />
             <span>{showSiteKitGuide ? 'Hide Instructions' : 'How does Site Kit connect?'}</span>
             {showSiteKitGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
@@ -428,14 +428,14 @@ export function AdminAnalyticsSettings({
 
         {/* SITE KIT GUIDE ACCORDION */}
         {showSiteKitGuide && (
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs space-y-2 text-blue-950">
-            <div className="font-extrabold flex items-center justify-between">
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 sm:p-4 text-xs space-y-2 text-blue-950">
+            <div className="font-extrabold flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <span>How Google Site Kit works on custom websites:</span>
               <a
                 href="https://search.google.com/search-console"
                 target="_blank"
                 rel="noreferrer"
-                className="text-blue-800 underline font-bold flex items-center gap-1 hover:text-blue-950"
+                className="text-blue-800 underline font-bold flex items-center gap-1 hover:text-blue-950 shrink-0"
               >
                 <span>search.google.com/search-console</span>
                 <ExternalLink size={12} />
@@ -447,7 +447,7 @@ export function AdminAnalyticsSettings({
             <ol className="list-decimal pl-4 space-y-1 text-blue-900 font-medium">
               <li>Go to <strong>Google Search Console</strong> and enter your website URL.</li>
               <li>Select verification method: <strong>HTML Tag</strong>.</li>
-              <li>Copy the verification code (e.g. <code className="bg-white/80 px-1 rounded border border-blue-200 font-mono text-[10px]">&lt;meta name=&quot;google-site-verification&quot; content=&quot;abc123xyz...&quot; /&gt;</code>).</li>
+              <li>Copy the verification code (e.g. <code className="bg-white/80 px-1 rounded border border-blue-200 font-mono text-[10px] break-all">&lt;meta name=&quot;google-site-verification&quot; content=&quot;abc123xyz...&quot; /&gt;</code>).</li>
               <li>Paste the code or token in the field below. Our app automatically embeds it into the website &lt;head&gt;!</li>
               <li>Return to Google Search Console and click <strong>Verify</strong> — your website will be verified instantly!</li>
             </ol>
@@ -464,7 +464,7 @@ export function AdminAnalyticsSettings({
               value={googleSiteVerification}
               onChange={(e) => setGoogleSiteVerification(e.target.value)}
               placeholder='e.g. abc123xyz... or <meta name="google-site-verification" content="..." />'
-              className="checkout-input py-2.5 text-xs font-mono"
+              className="checkout-input py-2.5 text-base sm:text-xs font-mono"
             />
             <p className="mt-1 text-[11px] text-palm-500">
               Paste either the token code or the complete &lt;meta&gt; tag from Google Search Console.
@@ -480,7 +480,7 @@ export function AdminAnalyticsSettings({
               value={googleTagManagerId}
               onChange={(e) => setGoogleTagManagerId(e.target.value)}
               placeholder="GTM-XXXXXXX"
-              className="checkout-input py-2.5 text-xs font-mono"
+              className="checkout-input py-2.5 text-base sm:text-xs font-mono"
             />
             <p className="mt-1 text-[11px] text-palm-500">
               Format: <span className="font-mono text-palm-700 font-bold">GTM-XXXXXXX</span>. If you manage tags via Google Tag Manager container.
@@ -490,13 +490,13 @@ export function AdminAnalyticsSettings({
       </div>
 
       {/* 3. META (FACEBOOK) PIXEL SECTION */}
-      <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-4">
+      <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-palm-100 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-soft">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-soft">
               <Sparkles size={16} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-display text-base font-extrabold text-palm-950">
                 Meta (Facebook & Instagram) Pixel
               </h3>
@@ -506,9 +506,9 @@ export function AdminAnalyticsSettings({
           <button
             type="button"
             onClick={() => setShowMetaGuide(!showMetaGuide)}
-            className="text-xs font-bold text-palm-700 hover:text-palm-900 flex items-center gap-1 cursor-pointer"
+            className="self-start sm:self-auto text-xs font-bold text-palm-700 hover:text-palm-900 flex items-center gap-1 cursor-pointer py-1"
           >
-            <HelpCircle size={14} className="text-indigo-600" />
+            <HelpCircle size={14} className="text-indigo-600 shrink-0" />
             <span>{showMetaGuide ? 'Hide Instructions' : 'How to find your Pixel ID'}</span>
             {showMetaGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
@@ -516,14 +516,14 @@ export function AdminAnalyticsSettings({
 
         {/* META PIXEL GUIDE ACCORDION */}
         {showMetaGuide && (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs space-y-2 text-indigo-950">
-            <div className="font-extrabold flex items-center justify-between">
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 sm:p-4 text-xs space-y-2 text-indigo-950">
+            <div className="font-extrabold flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <span>How to find your Meta Pixel ID in 30 seconds:</span>
               <a
                 href="https://business.facebook.com/events_manager2/"
                 target="_blank"
                 rel="noreferrer"
-                className="text-indigo-800 underline font-bold flex items-center gap-1 hover:text-indigo-950"
+                className="text-indigo-800 underline font-bold flex items-center gap-1 hover:text-indigo-950 shrink-0"
               >
                 <span>business.facebook.com/events_manager2</span>
                 <ExternalLink size={12} />
@@ -550,7 +550,7 @@ export function AdminAnalyticsSettings({
                 value={metaPixelId}
                 onChange={(e) => setMetaPixelId(e.target.value)}
                 placeholder="123456789012345"
-                className="checkout-input py-2.5 text-xs font-mono pr-20"
+                className="checkout-input py-2.5 text-base sm:text-xs font-mono pr-20"
               />
               {metaPixelId && (
                 <button
@@ -597,12 +597,12 @@ export function AdminAnalyticsSettings({
       </div>
 
       {/* 4. TIKTOK PIXEL & CUSTOM SCRIPTS */}
-      <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-4">
+      <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
         <div className="flex items-center gap-2.5 border-b border-palm-100 pb-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-palm-700 text-white shadow-soft">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-palm-700 text-white shadow-soft">
             <Radio size={16} />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="font-display text-base font-extrabold text-palm-950">
               TikTok Pixel & Custom Header Tracking
             </h3>
@@ -620,7 +620,7 @@ export function AdminAnalyticsSettings({
               value={tiktokPixelId}
               onChange={(e) => setTiktokPixelId(e.target.value)}
               placeholder="e.g. CXXXXXXXXXXXXX"
-              className="checkout-input py-2.5 text-xs font-mono"
+              className="checkout-input py-2.5 text-base sm:text-xs font-mono"
             />
             <p className="mt-1 text-[11px] text-palm-500">
               Found in TikTok Ads Manager ➔ Assets ➔ Events ➔ Web Events.
@@ -636,7 +636,7 @@ export function AdminAnalyticsSettings({
               value={customHeadScript}
               onChange={(e) => setCustomHeadScript(e.target.value)}
               placeholder="<!-- Paste any custom <script> or <meta> tags here (e.g. Hotjar, Microsoft Clarity, Pinterest) -->"
-              className="checkout-input py-2 text-xs font-mono text-[11px]"
+              className="checkout-input py-2 text-base sm:text-[11px] font-mono"
             />
             <p className="mt-1 text-[11px] text-palm-500">
               Directly injected into the &lt;head&gt; tag of your live storefront.
@@ -646,16 +646,16 @@ export function AdminAnalyticsSettings({
       </div>
 
       {/* BOTTOM SAVE BAR */}
-      <div className="flex items-center justify-between bg-cream-50 p-4 rounded-2xl border border-palm-200">
-        <div className="flex items-center gap-2 text-xs text-palm-600 font-medium">
-          <ShieldCheck size={16} className="text-palm-700" />
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-cream-50 p-4 rounded-2xl border border-palm-200">
+        <div className="flex items-start sm:items-center gap-2 text-xs text-palm-600 font-medium">
+          <ShieldCheck size={16} className="text-palm-700 shrink-0 mt-0.5 sm:mt-0" />
           <span>All tracking codes are securely saved and synced live across your storefront.</span>
         </div>
         <button
           type="button"
           onClick={onSave}
           disabled={saving}
-          className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="btn-primary w-full sm:w-auto justify-center py-2.5 px-6 text-xs font-bold shadow-soft flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
         >
           <Save size={14} />
           <span>{saving ? 'Saving Changes...' : 'Save Tracking Settings'}</span>

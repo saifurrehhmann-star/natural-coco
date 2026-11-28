@@ -15,10 +15,10 @@ export function FloatingCartBar({ items, onOpen, visible }: Props) {
   const count = items.reduce((s, i) => s + i.quantity, 0);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4 sm:hidden animate-slideUp">
+    <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-safe sm:hidden animate-slideUp">
       <button
         onClick={onOpen}
-        className="flex w-full items-center justify-between rounded-2xl bg-palm-700 px-4 py-3.5 text-white shadow-lift active:scale-[0.98] transition"
+        className="flex w-full items-center justify-between rounded-2xl bg-palm-700 px-4 py-3 text-white shadow-lift active:scale-[0.98] transition"
       >
         <span className="flex items-center gap-2">
           <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-palm-600">

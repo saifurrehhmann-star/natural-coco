@@ -87,27 +87,27 @@ export function ProductModal({ product, onClose, onAdd }: Props) {
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-palm-950/60 backdrop-blur-sm animate-fadeIn" onClick={onClose} />
-      <div className="relative w-full sm:max-w-3xl bg-cream-50 rounded-t-4xl sm:rounded-4xl shadow-lift animate-sheetUp sm:animate-popIn max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="absolute inset-0 bg-palm-950/60 backdrop-blur-sm touch-none animate-fadeIn" onClick={onClose} />
+      <div className="relative w-full sm:max-w-3xl bg-cream-50 rounded-t-4xl sm:rounded-4xl shadow-lift animate-sheetUp sm:animate-popIn max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Mobile drag handle */}
-        <div className="sm:hidden flex justify-center pt-3 pb-1 bg-cream-50">
+        <div className="sm:hidden shrink-0 flex justify-center pt-3 pb-1 bg-cream-50">
           <span className="h-1.5 w-12 rounded-full bg-palm-200" />
         </div>
 
         {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-palm-700 shadow-soft hover:bg-white active:scale-90 transition"
+          className="absolute right-3.5 top-3.5 sm:right-4 sm:top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-palm-700 shadow-soft hover:bg-white active:scale-90 transition"
           aria-label="Close"
         >
           <X size={20} />
         </button>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll no-scrollbar">
           <div className="grid grid-cols-1 sm:grid-cols-2">
             {/* Product image */}
-            <div className="relative h-64 sm:h-auto min-h-[18rem] bg-palm-100">
+            <div className="relative h-56 sm:h-auto sm:min-h-[18rem] bg-palm-100">
               <img
                 src={product.image}
                 alt={product.name}
@@ -268,15 +268,15 @@ export function ProductModal({ product, onClose, onAdd }: Props) {
             {/* Unique 5 to 10 FAQs Accordion */}
             {product.faqs && product.faqs.length > 0 && (
               <div className="pt-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1">
                   <div className="flex items-center gap-2 text-palm-900">
-                    <HelpCircle size={18} className="text-palm-600" />
-                    <h3 className="text-sm font-extrabold uppercase tracking-wider">
+                    <HelpCircle size={18} className="text-palm-600 shrink-0" />
+                    <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider">
                       Frequently Asked Questions ({product.faqs.length})
                     </h3>
                   </div>
                   <span className="text-[11px] font-semibold text-palm-500">
-                    Click to view answers
+                    Tap to view answers
                   </span>
                 </div>
 
@@ -319,8 +319,8 @@ export function ProductModal({ product, onClose, onAdd }: Props) {
         </div>
 
         {/* Sticky bottom add bar */}
-        <div className="sticky bottom-0 left-0 right-0 flex items-center gap-3 border-t border-palm-100 bg-white p-4 shadow-lift sm:rounded-b-4xl">
-          <div className="flex items-center gap-1 rounded-full border border-palm-200 bg-cream-50 p-1">
+        <div className="shrink-0 flex items-center gap-2.5 sm:gap-3 border-t border-palm-100 bg-white px-4 pt-3.5 pb-safe shadow-lift sm:rounded-b-4xl">
+          <div className="flex items-center gap-0.5 sm:gap-1 rounded-full border border-palm-200 bg-cream-50 p-1 shrink-0">
             <button
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               className="flex h-9 w-9 items-center justify-center rounded-full text-palm-700 active:scale-90 transition disabled:opacity-40"
@@ -329,7 +329,7 @@ export function ProductModal({ product, onClose, onAdd }: Props) {
             >
               <Minus size={18} />
             </button>
-            <span className="w-8 text-center text-sm font-bold text-palm-900">
+            <span className="w-7 sm:w-8 text-center text-sm font-bold text-palm-900">
               {quantity}
             </span>
             <button
@@ -342,7 +342,7 @@ export function ProductModal({ product, onClose, onAdd }: Props) {
           </div>
           <button
             onClick={handleAdd}
-            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-coral-500 py-3.5 text-sm sm:text-base font-bold text-white shadow-soft transition hover:bg-coral-600 active:scale-95"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-coral-500 px-4 py-3.5 text-xs min-[380px]:text-sm sm:text-base font-bold text-white shadow-soft transition hover:bg-coral-600 active:scale-95 whitespace-nowrap"
           >
             Add to Cart — {rs(total)}
           </button>

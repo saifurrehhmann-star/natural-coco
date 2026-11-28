@@ -276,68 +276,76 @@ export function trackAddToCart(product: Product, quantity = 1, price = product.p
 
 export function trackInitiateCheckout(items: CartItem[], total: number) {
   if (typeof window === 'undefined') return;
-  if (window.gtag) {
-    window.gtag('event', 'begin_checkout', {
-      currency: 'PKR',
-      value: total,
-      items: items.map((i) => ({
-        item_id: i.product.id,
-        item_name: i.product.name,
-        price: i.product.price,
-        quantity: i.quantity,
-      })),
-    });
-  }
-  if (window.fbq) {
-    window.fbq('track', 'InitiateCheckout', {
-      content_ids: items.map((i) => i.product.id),
-      content_type: 'product',
-      num_items: items.reduce((sum, i) => sum + i.quantity, 0),
-      value: total,
-      currency: 'PKR',
-    });
-  }
-  if (window.ttq?.track) {
-    window.ttq.track('InitiateCheckout', {
-      value: total,
-      currency: 'PKR',
-    });
+  try {
+    if (window.gtag) {
+      window.gtag('event', 'begin_checkout', {
+        currency: 'PKR',
+        value: total,
+        items: items.map((i) => ({
+          item_id: i.productId,
+          item_name: i.name,
+          price: i.basePrice,
+          quantity: i.quantity,
+        })),
+      });
+    }
+    if (window.fbq) {
+      window.fbq('track', 'InitiateCheckout', {
+        content_ids: items.map((i) => i.productId),
+        content_type: 'product',
+        num_items: items.reduce((sum, i) => sum + i.quantity, 0),
+        value: total,
+        currency: 'PKR',
+      });
+    }
+    if (window.ttq?.track) {
+      window.ttq.track('InitiateCheckout', {
+        value: total,
+        currency: 'PKR',
+      });
+    }
+  } catch (err) {
+    console.warn('Analytics initiate checkout error:', err);
   }
 }
 
 export function trackPurchase(order: OrderDetails) {
   if (typeof window === 'undefined') return;
-  if (window.gtag) {
-    window.gtag('event', 'purchase', {
-      transaction_id: order.ref,
-      value: order.total,
-      currency: 'PKR',
-      tax: order.tax,
-      shipping: order.deliveryFee,
-      items: order.items.map((i) => ({
-        item_id: i.product.id,
-        item_name: i.product.name,
-        price: i.product.price,
-        quantity: i.quantity,
-      })),
-    });
-  }
-  if (window.fbq) {
-    window.fbq('track', 'Purchase', {
-      value: order.total,
-      currency: 'PKR',
-      content_type: 'product',
-      content_ids: order.items.map((i) => i.product.id),
-      num_items: order.items.reduce((s, i) => s + i.quantity, 0),
-      order_id: order.ref,
-    });
-  }
-  if (window.ttq?.track) {
-    window.ttq.track('CompletePayment', {
-      content_id: order.ref,
-      value: order.total,
-      currency: 'PKR',
-    });
+  try {
+    if (window.gtag) {
+      window.gtag('event', 'purchase', {
+        transaction_id: order.ref,
+        value: order.total,
+        currency: 'PKR',
+        tax: order.tax,
+        shipping: order.deliveryFee,
+        items: (order.items || []).map((i) => ({
+          item_id: i.productId,
+          item_name: i.name,
+          price: i.basePrice,
+          quantity: i.quantity,
+        })),
+      });
+    }
+    if (window.fbq) {
+      window.fbq('track', 'Purchase', {
+        value: order.total,
+        currency: 'PKR',
+        content_type: 'product',
+        content_ids: (order.items || []).map((i) => i.productId),
+        num_items: (order.items || []).reduce((s, i) => s + i.quantity, 0),
+        order_id: order.ref,
+      });
+    }
+    if (window.ttq?.track) {
+      window.ttq.track('CompletePayment', {
+        content_id: order.ref,
+        value: order.total,
+        currency: 'PKR',
+      });
+    }
+  } catch (err) {
+    console.warn('Analytics purchase tracking error:', err);
   }
 }
 

@@ -90,10 +90,10 @@ export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center">
       <div
-        className="absolute inset-0 bg-palm-950/50 backdrop-blur-sm animate-fadeIn"
+        className="absolute inset-0 bg-palm-950/50 backdrop-blur-sm touch-none animate-fadeIn"
         onClick={forceOpen ? undefined : onClose}
       />
-      <div className="relative w-full sm:max-w-md bg-cream-50 rounded-t-4xl sm:rounded-4xl shadow-lift animate-sheetUp sm:animate-popIn max-h-[92vh] overflow-y-auto no-scrollbar">
+      <div className="relative w-full sm:max-w-md bg-cream-50 rounded-t-4xl sm:rounded-4xl shadow-lift animate-sheetUp sm:animate-popIn max-h-[92dvh] overflow-y-auto touch-scroll no-scrollbar">
         {/* drag handle (mobile) */}
         <div className="sm:hidden flex justify-center pt-3 pb-1">
           <span className="h-1.5 w-12 rounded-full bg-palm-200" />
@@ -186,7 +186,7 @@ export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: 
                   value={cityId}
                   onChange={(e) => setCityId(e.target.value)}
                   className={cn(
-                    'w-full appearance-none rounded-2xl border bg-white py-3.5 pl-10 pr-10 text-sm font-medium text-palm-900 outline-none transition focus:border-palm-500',
+                    'w-full appearance-none rounded-2xl border bg-white py-3.5 pl-10 pr-10 text-base sm:text-sm font-medium text-palm-900 outline-none transition focus:border-palm-500',
                     touched && !cityId ? 'border-coral-400' : 'border-palm-200'
                   )}
                 >
@@ -277,7 +277,7 @@ export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: 
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="03XX XXX XXXX"
-                className="w-full rounded-2xl border border-palm-200 bg-white py-3.5 pl-10 pr-3 text-sm font-medium text-palm-900 outline-none transition focus:border-palm-500"
+                className="w-full rounded-2xl border border-palm-200 bg-white py-3.5 pl-10 pr-3 text-base sm:text-sm font-medium text-palm-900 outline-none transition focus:border-palm-500"
               />
             </div>
           </div>
@@ -292,7 +292,7 @@ export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: 
         </div>
 
         {/* footer strip */}
-        <div className="flex items-center justify-between rounded-b-4xl sm:rounded-b-4xl bg-palm-900 px-5 py-3 text-xs font-semibold text-cream-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:rounded-b-4xl bg-palm-900 px-5 pt-3 pb-safe text-xs font-semibold text-cream-100">
           <span className="inline-flex items-center gap-1.5">
             <Clock size={14} className="text-cream-300" /> Open 24/7
           </span>

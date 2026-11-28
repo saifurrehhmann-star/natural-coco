@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
-import { X, ArrowLeft, MapPin, Phone, CreditCard, Banknote, Check, Store, Truck } from 'lucide-react';
+import { X, ArrowLeft, MapPin, Phone, CreditCard, Banknote, Check, Store, Truck, Zap } from 'lucide-react';
 import type { CartItem, LocationState, OrderDetails, Customer } from '@/types';
 import {
   cartTotal,
-  getDeliveryFee,
-  activeCity,
   activeCityName,
   activePickup,
   generateOrderRef,
@@ -26,7 +24,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
   const [address, setAddress] = useState(customerUser?.address || '');
   const [name, setName] = useState(customerUser?.name || '');
   const [phone, setPhone] = useState(customerUser?.phone || location.phone || '');
-  const [payment, setPayment] = useState<'cod' | 'online'>('cod');
+  const [payment, setPayment] = useState<'bykea' | 'cod' | 'online'>('cod');
   const [error, setError] = useState<string | null>(null);
 
   // Auto-fill customer details whenever modal opens or customerUser changes
@@ -41,11 +39,11 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
   if (!open) return null;
 
   const subtotal = cartTotal(items);
-  const deliveryFee = getDeliveryFee(location);
+  const isPickup = location.mode === 'pickup';
+  const isBykea = payment === 'bykea';
+  const deliveryFee = isPickup ? 0 : isBykea ? 0 : 200;
   const tax = Math.round(subtotal * 0.05);
   const total = subtotal + deliveryFee + tax;
-  const isPickup = location.mode === 'pickup';
-  const city = activeCity(location);
 
   const handlePlace = () => {
     if (!name.trim()) return setError('Please enter your name');
@@ -67,26 +65,33 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
       tax,
       deliveryFee,
       total,
-      paymentMethod: payment === 'cod' ? 'Cash on Delivery' : 'Online Payment',
+      paymentMethod: isBykea
+        ? 'Same-Day Delivery - Via Bykea'
+        : 'COD - Next-Day Delivery',
+      paymentStatus: isBykea
+        ? 'Advance Payment Needed'
+        : 'Pending on Delivery (COD)',
       placedAt: new Date().toLocaleString('en-PK', {
         dateStyle: 'medium',
         timeStyle: 'short',
       }),
       eta: isPickup
         ? activePickup(location)?.readyIn ?? '20–30 min'
-        : city?.deliveryEta ?? '—',
+        : isBykea
+          ? 'Same-Day (Via Bykea)'
+          : 'Next-Day Delivery',
     };
     onPlaceOrder(order);
   };
 
   return (
     <div className="fixed inset-0 z-[88] flex justify-end">
-      <div className="absolute inset-0 bg-palm-950/50 backdrop-blur-sm animate-fadeIn" onClick={onClose} />
-      <aside className="relative flex h-full w-full max-w-md flex-col bg-cream-50 shadow-lift animate-sheetUp sm:animate-popIn">
-        <div className="flex items-center gap-3 border-b border-palm-100 px-5 py-4">
+      <div className="absolute inset-0 bg-palm-950/50 backdrop-blur-sm touch-none animate-fadeIn" onClick={onClose} />
+      <aside className="relative flex h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-cream-50 shadow-lift animate-sheetUp sm:animate-popIn">
+        <div className="flex items-center gap-3 border-b border-palm-100 px-4 sm:px-5 py-3.5 sm:py-4">
           <button
             onClick={onBack}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-palm-100 text-palm-700 active:scale-90 transition"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-palm-100 text-palm-700 active:scale-90 transition"
             aria-label="Back to cart"
           >
             <ArrowLeft size={20} />
@@ -94,36 +99,37 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
           <h2 className="flex-1 text-lg font-extrabold text-palm-900">Checkout</h2>
           <button
             onClick={onClose}
-            className="rounded-full p-2 text-palm-500 hover:bg-palm-100 active:scale-90 transition"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-palm-500 hover:bg-palm-100 active:scale-90 transition"
             aria-label="Close"
           >
             <X size={22} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll px-4 sm:px-5 py-4 no-scrollbar">
           {/* mode banner */}
           <div className="mb-4 flex items-center gap-2 rounded-2xl bg-palm-50 px-3 py-2.5 text-xs font-semibold text-palm-700">
-            {isPickup ? <Store size={15} /> : <Truck size={15} />}
+            {isPickup ? <Store size={15} className="shrink-0" /> : <Truck size={15} className="shrink-0" />}
             {isPickup ? (
-              <span>
+              <span className="min-w-0">
                 Pickup at <span className="text-palm-900">{activePickup(location)?.name}</span>
               </span>
             ) : (
-              <span>
-                Delivery to <span className="text-palm-900">{activeCityName(location)}</span> · ETA {city?.deliveryEta}
+              <span className="min-w-0">
+                Delivery to <span className="text-palm-900">{activeCityName(location)}</span> ·{' '}
+                {isBykea ? 'Same-Day Via Bykea' : 'Next-Day Delivery'}
               </span>
             )}
           </div>
 
           {customerUser && (
-            <div className="mb-4 flex items-center justify-between rounded-2xl bg-emerald-50 border border-emerald-200/90 p-3 text-xs text-emerald-900 shadow-soft animate-fadeIn">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-600 text-white text-xs font-black shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-200/90 p-3 text-xs text-emerald-900 shadow-soft animate-fadeIn">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white text-xs font-black shadow-xs">
                   {customerUser.name.charAt(0).toUpperCase()}
                 </span>
-                <div>
-                  <p className="font-extrabold text-emerald-900 leading-tight">
+                <div className="min-w-0">
+                  <p className="font-extrabold text-emerald-900 leading-tight truncate">
                     Welcome, {customerUser.name}
                   </p>
                   <p className="text-[11px] text-emerald-700">
@@ -131,7 +137,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-200/80 px-2.5 py-1 text-[10px] font-black text-emerald-900 uppercase tracking-wider">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-200/80 px-2.5 py-1 text-[10px] font-black text-emerald-900 uppercase tracking-wider">
                 <Check size={11} className="stroke-[3]" /> Auto-Filled
               </span>
             </div>
@@ -191,22 +197,35 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
           </div>
 
           <h3 className="mt-6 text-sm font-bold uppercase tracking-wider text-palm-500">
-            Payment Method
+            Payment &amp; Delivery Method
           </h3>
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-2.5">
+            <PaymentOption
+              active={payment === 'bykea'}
+              onClick={() => setPayment('bykea')}
+              icon={<Zap size={20} />}
+              badge="Option 1"
+              label="Same-Day Delivery - Via Bykea"
+              points={[
+                'Delivery Charges will be communicated with Order Confirmation',
+                'Advance Payment will be needed',
+              ]}
+            />
             <PaymentOption
               active={payment === 'cod'}
               onClick={() => setPayment('cod')}
               icon={<Banknote size={20} />}
-              label="Cash on Delivery"
-              hint="Pay with cash when your order arrives"
+              badge="Option 2"
+              label="COD - Next-Day Delivery"
+              points={['Delivery Charges Rs 200']}
             />
             <PaymentOption
               active={payment === 'online'}
               onClick={() => setPayment('online')}
               icon={<CreditCard size={20} />}
+              badge="Option 3"
               label="Online Payment"
-              hint="Card / mobile wallet — coming soon"
+              points={['Card / mobile wallet — coming soon']}
               disabled
             />
           </div>
@@ -230,28 +249,40 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               <SummaryLine label="Items" value={rs(subtotal)} />
               <SummaryLine label="GST (5%)" value={rs(tax)} />
               <SummaryLine
-                label={isPickup ? 'Pickup' : 'Delivery'}
-                value={isPickup ? 'Free' : rs(deliveryFee)}
+                label={isPickup ? 'Pickup' : 'Delivery Charges'}
+                value={
+                  isPickup
+                    ? 'Free'
+                    : isBykea
+                      ? 'Communicated with Confirmation'
+                      : rs(deliveryFee)
+                }
+                highlight={!isPickup && isBykea}
               />
               <div className="mt-2 flex items-center justify-between border-t border-palm-100 pt-2">
                 <span className="font-extrabold text-palm-900">Total</span>
                 <span className="text-lg font-extrabold text-coral-600">{rs(total)}</span>
               </div>
+              {!isPickup && isBykea && (
+                <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-2.5 py-2 text-[11px] font-semibold text-amber-900">
+                  Advance Payment required · Bykea delivery charges will be communicated with Order Confirmation.
+                </p>
+              )}
             </div>
           </div>
 
-          {error && (
-            <p className="mt-3 rounded-xl bg-coral-50 px-3 py-2 text-xs font-semibold text-coral-700">
-              {error}
-            </p>
-          )}
-          <p className="mt-3 text-center text-[11px] text-palm-400">
-            By placing your order you agree to our Terms & Privacy Policy.
+          <p className="mt-4 text-center text-[11px] text-palm-400">
+            By placing your order you agree to our Terms &amp; Privacy Policy.
           </p>
         </div>
 
-        <div className="border-t border-palm-100 bg-white px-5 py-4">
-          <button onClick={handlePlace} className="btn-primary w-full py-4">
+        <div className="shrink-0 border-t border-palm-100 bg-white px-4 sm:px-5 pt-3 pb-safe">
+          {error && (
+            <p className="mb-2.5 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700 animate-fadeIn">
+              {error}
+            </p>
+          )}
+          <button type="button" onClick={handlePlace} className="btn-primary w-full py-4">
             <Check size={18} /> Place Order — {rs(total)}
           </button>
         </div>
@@ -290,38 +321,53 @@ function PaymentOption({
   active,
   onClick,
   icon,
+  badge,
   label,
-  hint,
+  points,
   disabled,
 }: {
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
+  badge: string;
   label: string;
-  hint: string;
+  points: string[];
   disabled?: boolean;
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition',
+        'flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99]',
         active
-          ? 'border-palm-600 bg-palm-50'
+          ? 'border-palm-600 bg-palm-50 shadow-soft'
           : 'border-palm-200 bg-white hover:border-palm-300',
         disabled && 'opacity-60'
       )}
     >
-      <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', active ? 'bg-palm-600 text-white' : 'bg-palm-100 text-palm-600')}>
+      <span
+        className={cn(
+          'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+          active ? 'bg-palm-600 text-white' : 'bg-palm-100 text-palm-600'
+        )}
+      >
         {icon}
       </span>
-      <span className="flex-1">
-        <span className="block text-sm font-bold text-palm-900">{label}</span>
-        <span className="block text-xs text-palm-500">{hint}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[10px] font-extrabold uppercase tracking-wider text-coral-600">
+          {badge}
+        </span>
+        <span className="block text-sm font-extrabold text-palm-900 leading-snug">{label}</span>
+        <ul className="mt-1 space-y-0.5 text-xs text-palm-600 list-disc pl-4">
+          {points.map((pt) => (
+            <li key={pt} className="leading-snug">{pt}</li>
+          ))}
+        </ul>
       </span>
       {active && (
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-palm-600 text-white">
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-palm-600 text-white">
           <Check size={14} />
         </span>
       )}
@@ -329,11 +375,18 @@ function PaymentOption({
   );
 }
 
-function SummaryLine({ label, value }: { label: string; value: string }) {
+function SummaryLine({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="flex justify-between py-0.5 text-sm">
-      <span className="text-palm-600">{label}</span>
-      <span className="font-semibold text-palm-900">{value}</span>
+    <div className="flex items-start justify-between gap-2 py-0.5 text-sm">
+      <span className="text-palm-600 shrink-0">{label}</span>
+      <span
+        className={cn(
+          'text-right font-semibold',
+          highlight ? 'text-xs text-amber-800 font-bold' : 'text-palm-900'
+        )}
+      >
+        {value}
+      </span>
     </div>
   );
 }

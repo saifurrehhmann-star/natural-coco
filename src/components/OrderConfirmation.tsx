@@ -72,6 +72,10 @@ export function OrderConfirmation({ order, onClose }: Props) {
 
   if (!order) return null;
   const isPickup = order.mode === 'pickup';
+  const isBykeaPending =
+    !isPickup &&
+    order.paymentMethod?.toLowerCase().includes('bykea') &&
+    order.deliveryFee === 0;
 
   const stages = [
     { id: 'placed' as const, label: 'Placed', icon: CheckCircle2 },
@@ -83,8 +87,8 @@ export function OrderConfirmation({ order, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-palm-950/60 backdrop-blur-md animate-fadeIn" />
-      <div className="relative w-full sm:max-w-lg max-h-[94vh] overflow-y-auto no-scrollbar rounded-t-4xl sm:rounded-4xl bg-cream-50 shadow-lift animate-sheetUp sm:animate-popIn">
+      <div className="absolute inset-0 bg-palm-950/60 backdrop-blur-md touch-none animate-fadeIn" />
+      <div className="relative w-full sm:max-w-lg max-h-[94dvh] overflow-y-auto touch-scroll no-scrollbar rounded-t-4xl sm:rounded-4xl bg-cream-50 shadow-lift animate-sheetUp sm:animate-popIn">
         <div className="sm:hidden flex justify-center pt-3 pb-1">
           <span className="h-1.5 w-12 rounded-full bg-palm-200" />
         </div>
@@ -149,7 +153,7 @@ export function OrderConfirmation({ order, onClose }: Props) {
                     </div>
                     <span
                       className={cn(
-                        'mt-1.5 text-[11px] font-semibold',
+                        'mt-1.5 text-[10px] sm:text-[11px] leading-tight font-semibold',
                         done ? 'text-palm-800' : 'text-palm-400'
                       )}
                     >
@@ -162,9 +166,9 @@ export function OrderConfirmation({ order, onClose }: Props) {
           </div>
 
           {/* Real-time Status Card Banner */}
-          <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-palm-100/70 border border-palm-200 px-3.5 py-2.5 text-xs text-palm-900">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-palm-100/70 border border-palm-200 px-3.5 py-2.5 text-xs text-palm-900">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-palm-500 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-palm-600"></span>
               </span>
@@ -175,13 +179,13 @@ export function OrderConfirmation({ order, onClose }: Props) {
                 {stage === 'delivered' && (isPickup ? 'Order Collected by Customer' : 'Order Delivered Successfully')}
               </span>
             </div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-palm-600 bg-white/70 px-2 py-0.5 rounded-full border border-palm-200">
+            <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider text-palm-600 bg-white/70 px-2 py-0.5 rounded-full border border-palm-200">
               Live Stage
             </span>
           </div>
 
           {/* ETA */}
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 sm:gap-3">
             <InfoCard
               icon={<Clock size={18} />}
               label={isPickup ? 'Ready for pickup' : 'Estimated arrival'}
@@ -227,7 +231,13 @@ export function OrderConfirmation({ order, onClose }: Props) {
               <Row label="GST (5%)" value={rs(order.tax)} />
               <Row
                 label={isPickup ? 'Pickup' : 'Delivery Fee'}
-                value={isPickup ? 'Free' : rs(order.deliveryFee)}
+                value={
+                  isPickup
+                    ? 'Free'
+                    : isBykeaPending
+                      ? 'Communicated with Confirmation'
+                      : rs(order.deliveryFee)
+                }
               />
             </div>
             <div className="mt-2 flex items-center justify-between border-t border-palm-100 pt-2">
@@ -237,16 +247,21 @@ export function OrderConfirmation({ order, onClose }: Props) {
             <p className="mt-2 text-center text-xs text-palm-500">
               Payment: {order.paymentMethod} · Placed {order.placedAt}
             </p>
+            {isBykeaPending && (
+              <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-center text-[11px] font-semibold text-amber-900">
+                Advance Payment will be needed · Delivery charges will be communicated with Order Confirmation.
+              </p>
+            )}
           </div>
 
-          <div className="mt-5 flex gap-3">
+          <div className="mt-5 pb-safe flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3">
             <button
               onClick={() => setReceiptOpen(true)}
-              className="btn-ghost flex-1 flex items-center justify-center gap-2 font-bold cursor-pointer"
+              className="btn-ghost flex-1 flex items-center justify-center gap-2 font-bold cursor-pointer py-3.5"
             >
-              <Download size={17} className="text-coral-600" /> Save Receipt (PDF)
+              <Download size={17} className="text-coral-600 shrink-0" /> Save Receipt (PDF)
             </button>
-            <button onClick={onClose} className="btn-primary flex-1">
+            <button onClick={onClose} className="btn-primary flex-1 py-3.5">
               Continue Shopping
             </button>
           </div>

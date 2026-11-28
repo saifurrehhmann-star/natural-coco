@@ -13,7 +13,6 @@ import type { CartItem, LocationState, Product } from '@/types';
 import {
   cartItemLineTotal,
   cartTotal,
-  getDeliveryFee,
   getEta,
   activeCityName,
   activePickup,
@@ -53,7 +52,7 @@ export function CartDrawer({
   if (!open) return null;
 
   const subtotal = cartTotal(items);
-  const deliveryFee = getDeliveryFee(location);
+  const deliveryFee = location.mode === 'pickup' ? 0 : 200;
   const tax = Math.round(subtotal * 0.05);
   const discount = appliedVoucher === 'COCO10' ? Math.round(subtotal * 0.1) : 0;
   const total = Math.max(0, subtotal + deliveryFee + tax - discount);
@@ -64,10 +63,10 @@ export function CartDrawer({
 
   return (
     <div className="fixed inset-0 z-[85] flex justify-end">
-      <div className="absolute inset-0 bg-palm-950/50 backdrop-blur-sm animate-fadeIn" onClick={onClose} />
-      <aside className="relative flex h-full w-full max-w-md flex-col bg-cream-50 shadow-lift animate-sheetUp sm:animate-popIn">
+      <div className="absolute inset-0 bg-palm-950/50 backdrop-blur-sm touch-none animate-fadeIn" onClick={onClose} />
+      <aside className="relative flex h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-cream-50 shadow-lift animate-sheetUp sm:animate-popIn">
         {/* header */}
-        <div className="flex items-center justify-between border-b border-palm-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-palm-100 px-4 sm:px-5 py-3.5 sm:py-4">
           <div className="flex items-center gap-2">
             <ShoppingBag size={20} className="text-palm-700" />
             <h2 className="text-lg font-extrabold text-palm-900">Your Order</h2>
@@ -77,7 +76,7 @@ export function CartDrawer({
           </div>
           <button
             onClick={onClose}
-            className="rounded-full p-2 text-palm-500 hover:bg-palm-100 active:scale-90 transition"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-palm-500 hover:bg-palm-100 active:scale-90 transition"
             aria-label="Close cart"
           >
             <X size={22} />
@@ -85,8 +84,8 @@ export function CartDrawer({
         </div>
 
         {/* delivery mode line */}
-        <div className="flex items-center justify-between bg-palm-50 px-5 py-2.5 text-xs font-semibold text-palm-700">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-palm-50 px-4 sm:px-5 py-2.5 text-xs font-semibold text-palm-700">
+          <span className="min-w-0 truncate">
             {location.mode === 'pickup' ? 'Pickup from' : 'Delivering to'}{' '}
             <span className="text-palm-900">
               {location.mode === 'pickup'
@@ -94,11 +93,11 @@ export function CartDrawer({
                 : activeCityName(location) ?? '—'}
             </span>
           </span>
-          <span className="text-palm-500">{getEta(location)}</span>
+          <span className="shrink-0 text-palm-500">{getEta(location)}</span>
         </div>
 
         {/* items */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll px-4 sm:px-5 py-4 no-scrollbar">
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-palm-100 text-palm-400">
@@ -189,7 +188,7 @@ export function CartDrawer({
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-palm-500">
                 Complete your order
               </p>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar">
+              <div className="flex gap-2 overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y no-scrollbar">
                 {upsells.map((p) => (
                   <UpsertCard key={p.id} product={p} onAdd={() => onEditItem(p)} />
                 ))}
@@ -206,11 +205,11 @@ export function CartDrawer({
                   value={voucher}
                   onChange={(e) => setVoucher(e.target.value.toUpperCase())}
                   placeholder="Promo code (try COCO10)"
-                  className="flex-1 bg-transparent px-1 py-2 text-sm font-medium text-palm-900 outline-none placeholder:text-palm-400"
+                  className="flex-1 min-w-0 bg-transparent px-1 py-2 text-base sm:text-sm font-medium text-palm-900 outline-none placeholder:text-palm-400"
                 />
                 <button
                   onClick={() => setAppliedVoucher(voucher || null)}
-                  className="rounded-xl bg-palm-100 px-3 py-2 text-xs font-bold text-palm-800 active:scale-95 transition"
+                  className="shrink-0 rounded-xl bg-palm-100 px-3 py-2 text-xs font-bold text-palm-800 active:scale-95 transition"
                 >
                   Apply
                 </button>
@@ -231,14 +230,14 @@ export function CartDrawer({
 
         {/* totals + checkout */}
         {items.length > 0 && (
-          <div className="border-t border-palm-100 bg-white px-5 py-4">
+          <div className="border-t border-palm-100 bg-white px-4 sm:px-5 pt-4 pb-safe">
             <Line label="Items Total" value={rs(subtotal)} />
             {discount > 0 && (
               <Line label="Discount" value={`- ${rs(discount)}`} accent />
             )}
             <Line label="GST (5%)" value={rs(tax)} />
             <Line
-              label={location.mode === 'pickup' ? 'Pickup' : 'Delivery Fee'}
+              label={location.mode === 'pickup' ? 'Pickup' : 'Next-Day COD (or Bykea)'}
               value={location.mode === 'pickup' ? 'Free' : rs(deliveryFee)}
             />
             <div className="mt-2 flex items-center justify-between border-t border-palm-100 pt-2">

@@ -14,6 +14,19 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
 
   if (!open || !order) return null;
 
+  const isBykeaPending =
+    order.mode !== 'pickup' &&
+    order.paymentMethod?.toLowerCase().includes('bykea') &&
+    order.deliveryFee === 0;
+  const deliveryFeeLabel =
+    order.mode === 'pickup'
+      ? 'FREE (Pickup)'
+      : isBykeaPending
+        ? 'Communicated with Confirmation'
+        : order.deliveryFee === 0
+          ? 'FREE'
+          : rs(order.deliveryFee);
+
   const handlePrint = () => {
     const printContent = receiptRef.current;
     if (!printContent) return;
@@ -234,7 +247,7 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
               </tr>
               <tr>
                 <td style="color: #64748b;">Delivery Charges:</td>
-                <td style="text-align: right; font-weight: 600;">${order.deliveryFee === 0 ? 'FREE' : `Rs. ${order.deliveryFee.toLocaleString()}`}</td>
+                <td style="text-align: right; font-weight: 600;">${deliveryFeeLabel}</td>
               </tr>
               <tr class="grand-total">
                 <td style="font-weight: 800; font-size: 15px;">TOTAL PAYABLE:</td>
@@ -261,33 +274,35 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-palm-950/70 backdrop-blur-sm animate-fadeIn">
-      <div className="relative flex flex-col h-full max-h-[92vh] w-full max-w-xl bg-white rounded-3xl shadow-lift overflow-hidden border border-palm-200">
+    <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 bg-palm-950/70 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="relative flex flex-col h-full max-h-[92dvh] w-full max-w-xl bg-white rounded-3xl shadow-lift overflow-hidden border border-palm-200">
         {/* Top Action Bar */}
-        <div className="flex items-center justify-between border-b border-palm-200 px-6 py-4 bg-palm-50/70">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-palm-600 text-white">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-palm-200 px-4 py-3 sm:px-6 sm:py-4 bg-palm-50/70">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-palm-600 text-white">
               <Receipt size={17} />
             </span>
-            <div>
-              <h2 className="font-display text-sm font-extrabold text-palm-900">
-                Order Receipt & Invoice Slip
+            <div className="min-w-0">
+              <h2 className="font-display text-sm font-extrabold text-palm-900 truncate">
+                Order Receipt &amp; Invoice
               </h2>
               <span className="text-[11px] font-bold text-palm-600">{order.ref}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-full bg-palm-800 hover:bg-palm-900 text-white px-4 py-2 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full bg-palm-800 hover:bg-palm-900 text-white px-3 sm:px-4 py-2 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer whitespace-nowrap"
             >
               <Printer size={14} />
-              <span>Print / Save PDF</span>
+              <span className="hidden min-[380px]:inline">Print / Save PDF</span>
+              <span className="min-[380px]:hidden">Print</span>
             </button>
             <button
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-palm-200/80 text-palm-700 hover:bg-palm-300 transition cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-palm-200/80 text-palm-700 hover:bg-palm-300 transition cursor-pointer"
+              aria-label="Close receipt"
             >
               <X size={16} />
             </button>
@@ -295,14 +310,14 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
         </div>
 
         {/* Scrollable Printable Receipt Body */}
-        <div className="flex-1 overflow-y-auto p-6 no-scrollbar bg-cream-50/50">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll p-3 sm:p-6 no-scrollbar bg-cream-50/50">
           <div
             ref={receiptRef}
-            className="rounded-2xl border border-palm-200 bg-white p-6 shadow-soft space-y-5"
+            className="rounded-2xl border border-palm-200 bg-white p-4 sm:p-6 shadow-soft space-y-5"
           >
             {/* Slip Header */}
-            <div className="text-center border-b border-dashed border-palm-200 pb-5">
-              <div className="flex items-center justify-center gap-2 text-palm-700 font-extrabold text-xl font-display">
+            <div className="text-center border-b border-dashed border-palm-200 pb-4 sm:pb-5">
+              <div className="flex items-center justify-center gap-2 text-palm-700 font-extrabold text-lg sm:text-xl font-display">
                 <img
                   src="/logo.png"
                   alt="Natura Coco Logo"
@@ -310,19 +325,19 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 />
                 <span>Natura Coco</span>
               </div>
-              <p className="text-[11px] font-semibold text-palm-500 uppercase tracking-wider mt-0.5">
-                Pure Coconut Water & Natural Juices
+              <p className="text-[10px] sm:text-[11px] font-semibold text-palm-500 uppercase tracking-wider mt-0.5">
+                Pure Coconut Water &amp; Natural Juices
               </p>
               <p className="text-[11px] text-palm-500 mt-1">
                 Bahadurabad Chowrangi, Karachi 74800 · Hotline: +92 322 8767303
               </p>
-              <div className="mt-3 inline-block rounded-full bg-palm-100 text-palm-900 px-4 py-1 text-xs font-extrabold tracking-wide border border-palm-200 font-mono">
+              <div className="mt-3 inline-block rounded-full bg-palm-100 text-palm-900 px-3 sm:px-4 py-1 text-[11px] sm:text-xs font-extrabold tracking-wide border border-palm-200 font-mono">
                 TAX INVOICE SLIP #{order.ref}
               </div>
             </div>
 
             {/* Customer & Fulfillment Meta */}
-            <div className="grid grid-cols-2 gap-3 text-xs bg-cream-50 p-4 rounded-xl border border-palm-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-cream-50 p-3.5 sm:p-4 rounded-xl border border-palm-100">
               <div>
                 <span className="text-[10px] font-bold text-palm-400 uppercase tracking-wider block">Customer Details</span>
                 {order.customerName && (
@@ -334,12 +349,12 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 )}
               </div>
               <div>
-                <span className="text-[10px] font-bold text-palm-400 uppercase tracking-wider block">Order Date & Time</span>
+                <span className="text-[10px] font-bold text-palm-400 uppercase tracking-wider block">Order Date &amp; Time</span>
                 <span className="font-semibold text-palm-800 text-xs">{order.placedAt}</span>
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <span className="text-[10px] font-bold text-palm-400 uppercase tracking-wider block">Delivery Destination</span>
-                <span className="font-medium text-palm-900 text-xs">
+                <span className="font-medium text-palm-900 text-xs break-words">
                   {order.mode === 'pickup' ? 'Flagship Store Pickup (Bahadurabad Karachi)' : order.address || 'Karachi Local Delivery'}
                 </span>
               </div>
@@ -363,30 +378,30 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
 
             {/* Itemized Table */}
             <div>
-              <div className="flex justify-between text-[11px] font-bold text-palm-400 uppercase tracking-wider border-b border-palm-200 pb-2 mb-2">
-                <span>Item</span>
-                <div className="flex gap-8">
-                  <span className="w-8 text-center">Qty</span>
-                  <span className="w-16 text-right">Price</span>
-                  <span className="w-16 text-right">Total</span>
+              <div className="flex justify-between gap-2 text-[10px] sm:text-[11px] font-bold text-palm-400 uppercase tracking-wider border-b border-palm-200 pb-2 mb-2">
+                <span className="min-w-0 flex-1">Item</span>
+                <div className="flex gap-2.5 sm:gap-6 shrink-0">
+                  <span className="w-7 sm:w-8 text-center">Qty</span>
+                  <span className="w-14 sm:w-16 text-right">Price</span>
+                  <span className="w-14 sm:w-16 text-right">Total</span>
                 </div>
               </div>
 
               <div className="divide-y divide-palm-100 space-y-1">
                 {order.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between items-start py-2 text-xs">
-                    <div className="flex-1 pr-3">
-                      <p className="font-extrabold text-palm-900">{item.name}</p>
+                  <div key={idx} className="flex justify-between items-start gap-2 py-2 text-xs">
+                    <div className="min-w-0 flex-1 pr-1 sm:pr-3">
+                      <p className="font-extrabold text-palm-900 leading-snug break-words">{item.name}</p>
                       {item.variations && item.variations.length > 0 && (
                         <p className="text-[10px] text-palm-500">
                           {item.variations.map((v) => v.label).join(', ')}
                         </p>
                       )}
                     </div>
-                    <div className="flex gap-8 items-center text-xs">
-                      <span className="w-8 text-center font-bold text-palm-800">{item.quantity}</span>
-                      <span className="w-16 text-right text-palm-600">{rs(item.basePrice)}</span>
-                      <span className="w-16 text-right font-extrabold text-palm-900">
+                    <div className="flex gap-2.5 sm:gap-6 items-center text-[11px] sm:text-xs shrink-0">
+                      <span className="w-7 sm:w-8 text-center font-bold text-palm-800">{item.quantity}</span>
+                      <span className="w-14 sm:w-16 text-right text-palm-600 whitespace-nowrap">{rs(item.basePrice)}</span>
+                      <span className="w-14 sm:w-16 text-right font-extrabold text-palm-900 whitespace-nowrap">
                         {rs(item.basePrice * item.quantity)}
                       </span>
                     </div>
@@ -405,9 +420,9 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 <span>GST / Tax (5%):</span>
                 <span className="font-semibold">{rs(order.tax)}</span>
               </div>
-              <div className="flex justify-between text-palm-600">
+              <div className="flex justify-between gap-2 text-palm-600">
                 <span>Delivery Charges:</span>
-                <span className="font-semibold">{order.deliveryFee === 0 ? 'FREE' : rs(order.deliveryFee)}</span>
+                <span className="font-semibold text-right">{deliveryFeeLabel}</span>
               </div>
               <div className="flex justify-between border-t border-palm-200 pt-2 text-sm font-extrabold text-palm-900">
                 <span>Total Amount Due:</span>
@@ -417,7 +432,7 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
 
             {/* Footer Slip Note */}
             <div className="text-center text-[11px] text-palm-500 border-t border-dashed border-palm-200 pt-4 space-y-1">
-              <p className="font-bold text-palm-800">100% Fresh & Authentic Guarantee</p>
+              <p className="font-bold text-palm-800">100% Fresh &amp; Authentic Guarantee</p>
               <p>Keep raw coconut items chilled between 2°C – 4°C.</p>
               <p className="text-[10px]">Thank you for supporting sustainable coconut farming in Pakistan!</p>
             </div>
@@ -425,18 +440,20 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
         </div>
 
         {/* Modal Bottom Buttons */}
-        <div className="flex items-center justify-between border-t border-palm-200 px-6 py-3.5 bg-white">
-          <span className="text-xs text-palm-500">Click &quot;Print / Save PDF&quot; to download receipt file.</span>
-          <div className="flex items-center gap-2">
+        <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-palm-200 px-4 sm:px-6 pt-3.5 pb-safe bg-white">
+          <span className="text-[11px] sm:text-xs text-palm-500 text-center sm:text-left">
+            Tap &quot;Save PDF / Print&quot; to download your receipt.
+          </span>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
             <button
               onClick={onClose}
-              className="btn-ghost py-2 px-4 text-xs font-bold"
+              className="btn-ghost py-2.5 px-4 text-xs font-bold justify-center"
             >
               Close
             </button>
             <button
               onClick={handlePrint}
-              className="btn-primary py-2 px-6 text-xs font-bold shadow-soft flex items-center gap-1.5"
+              className="btn-primary py-2.5 px-5 text-xs font-bold shadow-soft flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <Download size={14} />
               <span>Save PDF / Print</span>

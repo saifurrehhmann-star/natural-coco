@@ -7,9 +7,10 @@ interface Props {
   onOpen: (p: Product) => void;
   onQuickAdd: (p: Product) => void;
   index: number;
+  fullWidth?: boolean;
 }
 
-export function ProductCard({ product, onOpen, onQuickAdd, index }: Props) {
+export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: Props) {
   const discount =
     product.originalPrice && product.originalPrice > product.price
       ? Math.round((1 - product.price / product.originalPrice) * 100)
@@ -17,7 +18,11 @@ export function ProductCard({ product, onOpen, onQuickAdd, index }: Props) {
 
   return (
     <article
-      className="reveal group relative flex w-[44vw] max-w-[15rem] shrink-0 cursor-pointer flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lift sm:w-full sm:max-w-none"
+      className={
+        fullWidth
+          ? 'group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lift'
+          : 'reveal group relative flex w-[46vw] min-w-[148px] max-w-[14.5rem] shrink-0 cursor-pointer flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lift sm:w-full sm:min-w-0 sm:max-w-none'
+      }
       style={{ transitionDelay: `${(index % 4) * 60}ms` }}
       onClick={() => onOpen(product)}
     >
@@ -30,12 +35,12 @@ export function ProductCard({ product, onOpen, onQuickAdd, index }: Props) {
         />
         <div className="absolute left-2 top-2 flex flex-col gap-1">
           {product.badge && (
-            <span className="chip bg-palm-700/90 text-[10px] uppercase tracking-wide text-cream-50 backdrop-blur">
+            <span className="chip bg-palm-700/90 px-2.5 py-0.5 text-[10px] uppercase tracking-wide text-cream-50 backdrop-blur">
               {product.badge}
             </span>
           )}
           {discount > 0 && (
-            <span className="chip bg-coral-500 text-[10px] font-bold text-white">
+            <span className="chip bg-coral-500 px-2.5 py-0.5 text-[10px] font-bold text-white">
               -{discount}%
             </span>
           )}
@@ -52,16 +57,16 @@ export function ProductCard({ product, onOpen, onQuickAdd, index }: Props) {
         </button>
       </div>
       <div className="flex flex-1 flex-col p-3">
-        <h3 className="text-sm font-bold leading-snug text-palm-900 line-clamp-2">
+        <h3 className="text-xs sm:text-sm font-bold leading-snug text-palm-900 line-clamp-2">
           {product.name}
         </h3>
         {product.unit && (
-          <p className="mt-0.5 text-xs text-palm-500">{product.unit}</p>
+          <p className="mt-0.5 text-[11px] sm:text-xs text-palm-500 truncate">{product.unit}</p>
         )}
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-base font-extrabold text-palm-900">{rs(product.price)}</span>
+        <div className="mt-auto pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-sm sm:text-base font-extrabold text-palm-900">{rs(product.price)}</span>
           {product.originalPrice && (
-            <span className="text-xs text-palm-400 line-through">
+            <span className="text-[11px] sm:text-xs text-palm-400 line-through">
               {rs(product.originalPrice)}
             </span>
           )}

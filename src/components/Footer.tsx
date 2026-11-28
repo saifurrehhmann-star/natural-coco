@@ -5,13 +5,17 @@ interface FooterProps {
   logo?: string;
   brandName?: string;
   brandAbout?: string;
+  hasFloatingBar?: boolean;
 }
 
-export function Footer({ logo, brandName, brandAbout }: FooterProps = {}) {
+export function Footer({ logo, brandName, brandAbout, hasFloatingBar }: FooterProps = {}) {
   return (
-    <footer id="contact" className="bg-palm-900 text-cream-100">
+    <footer
+      id="contact"
+      className={`bg-palm-900 text-cream-100 ${hasFloatingBar ? 'pb-20 sm:pb-0' : ''}`}
+    >
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-8 sm:gap-10 sm:grid-cols-2 lg:grid-cols-4">
           {/* brand */}
           <div className="lg:col-span-1">
             <div className="flex items-center gap-2.5">
@@ -35,7 +39,7 @@ export function Footer({ logo, brandName, brandAbout }: FooterProps = {}) {
                   key={label}
                   href="#"
                   aria-label={label}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-palm-800 text-cream-200 transition hover:bg-palm-700 hover:text-white"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-palm-800 text-cream-200 transition hover:bg-palm-700 hover:text-white"
                 >
                   <Icon size={18} />
                 </a>
@@ -48,16 +52,16 @@ export function Footer({ logo, brandName, brandAbout }: FooterProps = {}) {
             <h3 className="text-sm font-bold uppercase tracking-wider text-cream-300">
               Quick Links
             </h3>
-            <ul className="mt-3 space-y-2 text-sm">
+            <ul className="mt-3 space-y-2.5 text-sm">
               {NAV_LINKS.map((l) => (
                 <li key={l.href}>
-                  <a href={l.href} className="text-cream-200/80 transition hover:text-white">
+                  <a href={l.href} className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">
                     {l.label}
                   </a>
                 </li>
               ))}
-              <li><a href="#" className="text-cream-200/80 transition hover:text-white">Privacy Policy</a></li>
-              <li><a href="#" className="text-cream-200/80 transition hover:text-white">Terms of Service</a></li>
+              <li><a href="#" className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">Privacy Policy</a></li>
+              <li><a href="#" className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">Terms of Service</a></li>
             </ul>
           </div>
 
@@ -69,21 +73,21 @@ export function Footer({ logo, brandName, brandAbout }: FooterProps = {}) {
             <ul className="mt-3 space-y-3 text-sm">
               <li>
                 <a href={`tel:${BRAND.phone}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
-                  <Phone size={16} className="text-cream-300" /> {BRAND.phone}
+                  <Phone size={16} className="text-cream-300 shrink-0" /> <span>{BRAND.phone}</span>
                 </a>
               </li>
               <li>
                 <a href={`https://wa.me/${BRAND.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
-                  <MessageCircle size={16} className="text-cream-300" /> WhatsApp: {BRAND.whatsapp}
+                  <MessageCircle size={16} className="text-cream-300 shrink-0" /> <span>WhatsApp: {BRAND.whatsapp}</span>
                 </a>
               </li>
               <li>
-                <a href={`mailto:${BRAND.email}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
-                  <Mail size={16} className="text-cream-300" /> {BRAND.email}
+                <a href={`mailto:${BRAND.email}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white break-all">
+                  <Mail size={16} className="text-cream-300 shrink-0" /> <span>{BRAND.email}</span>
                 </a>
               </li>
               <li className="flex items-center gap-2 text-cream-200/80">
-                <MapPin size={16} className="text-cream-300" /> Karachi, Pakistan
+                <MapPin size={16} className="text-cream-300 shrink-0" /> <span>Karachi, Pakistan</span>
               </li>
             </ul>
           </div>
@@ -109,8 +113,8 @@ export function Footer({ logo, brandName, brandAbout }: FooterProps = {}) {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-palm-800 pt-6 text-xs text-cream-300/60 sm:flex-row">
-          <p>© {new Date().getFullYear()} Natura Coco. All rights reserved.</p>
+        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-palm-800 pt-6 text-center text-xs text-cream-300/60 sm:flex-row sm:text-left">
+          <p>© {new Date().getFullYear()} {brandName || 'Natura Coco'}. All rights reserved.</p>
           <p>Made with care in Pakistan · Fresh · Natural · No preservatives</p>
         </div>
       </div>

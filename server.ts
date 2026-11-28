@@ -15,7 +15,8 @@ const app = express();
 const PORT = 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
 const DATA_DIR = path.join(__dirname, 'data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
@@ -151,6 +152,11 @@ function saveStore(data: StoreData) {
 let store = loadStore();
 
 // --- API ROUTES ---
+
+// Health Check
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, timestamp: Date.now() });
+});
 
 // Store Settings
 app.get('/api/settings', (_req, res) => {
@@ -552,6 +558,18 @@ app.post('/api/reset', (_req, res) => {
   };
   saveStore(store);
   res.json({ success: true, message: 'Store reset to defaults' });
+});
+
+// JSON API error middleware (handles oversized mobile uploads or malformed JSON cleanly)
+app.use('/api', (err: { status?: number; type?: string; message?: string }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    return res.status(413).json({ error: 'Uploaded image or request payload is too large. Please use a smaller photo.' });
+  }
+  if (err.status === 400) {
+    return res.status(400).json({ error: 'Invalid request payload.' });
+  }
+  return res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
 });
 
 // Mount Vite or serve static

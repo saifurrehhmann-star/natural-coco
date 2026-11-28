@@ -296,8 +296,23 @@ export function isKarachiCatalog(location: LocationState): boolean {
 
 export function useScrollReveal() {
   useEffect(() => {
-    const els = Array.from(document.querySelectorAll('.reveal'));
-    if (!('IntersectionObserver' in window) || els.length === 0) return;
+    if (typeof window === 'undefined') return;
+
+    const revealVisibleInViewport = () => {
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      document.querySelectorAll('.reveal:not(.is-visible)').forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= vh + 100 && rect.bottom >= -100) {
+          el.classList.add('is-visible');
+        }
+      });
+    };
+
+    if (!('IntersectionObserver' in window)) {
+      document.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((e) => {
@@ -307,11 +322,40 @@ export function useScrollReveal() {
           }
         });
       },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }
+      { rootMargin: '120px 0px 120px 0px', threshold: 0.01 }
     );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  });
+
+    const observeAll = () => {
+      document.querySelectorAll('.reveal:not(.is-visible)').forEach((el) => {
+        io.observe(el);
+      });
+      revealVisibleInViewport();
+    };
+
+    observeAll();
+
+    const mo = new MutationObserver(() => {
+      observeAll();
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        revealVisibleInViewport();
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 }
 
 export function generateOrderRef(): string {

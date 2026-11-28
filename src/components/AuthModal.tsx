@@ -219,22 +219,27 @@ export function AuthModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-md overflow-hidden rounded-4xl bg-cream-50 border border-palm-200/90 shadow-lift animate-popIn">
+    <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center sm:p-4 overflow-hidden">
+      <div
+        className="absolute inset-0 bg-palm-950/60 backdrop-blur-sm touch-none animate-fadeIn"
+        onClick={onClose}
+      />
+      <div className="relative flex flex-col w-full sm:max-w-md max-h-[92dvh] overflow-hidden rounded-t-3xl sm:rounded-4xl bg-cream-50 border border-palm-200/90 shadow-lift animate-sheetUp sm:animate-popIn">
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white text-palm-700 shadow-soft hover:bg-palm-50 active:scale-95 transition cursor-pointer"
+          className="absolute right-3.5 top-3.5 sm:right-4 sm:top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white text-palm-700 shadow-soft hover:bg-palm-50 active:scale-95 transition cursor-pointer"
+          aria-label="Close modal"
         >
           <X size={18} />
         </button>
 
         {/* Top Header Card */}
-        <div className="bg-gradient-to-br from-palm-800 to-palm-900 p-6 text-center text-cream-50">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 text-white backdrop-blur shadow-soft ring-2 ring-white/20">
-            <Leaf size={28} className="text-cream-300" />
+        <div className="shrink-0 bg-gradient-to-br from-palm-800 to-palm-900 p-4 sm:p-6 text-center text-cream-50">
+          <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-white/10 text-white backdrop-blur shadow-soft ring-2 ring-white/20">
+            <Leaf size={26} className="text-cream-300" />
           </div>
-          <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-white">
+          <h2 className="mt-2.5 sm:mt-3 font-display text-xl sm:text-2xl font-extrabold tracking-tight text-white">
             Natura <span className="text-cream-300">Coco</span>
           </h2>
           <p className="mt-1 text-xs text-cream-200/90 font-medium">
@@ -243,7 +248,7 @@ export function AuthModal({
         </div>
 
         {/* Main Body */}
-        <div className="p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll no-scrollbar p-4 sm:p-6 pb-safe">
           {/* FORGOT PASSWORD SUB-FLOW */}
           {forgotStep !== 'none' ? (
             <div className="space-y-4">
@@ -313,7 +318,7 @@ export function AuthModal({
                         value={forgotEmail}
                         onChange={(e) => setForgotEmail(e.target.value)}
                         placeholder="you@email.com"
-                        className="checkout-input pl-10 text-xs py-2.5"
+                        className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                       />
                     </div>
                   </div>
@@ -355,7 +360,7 @@ export function AuthModal({
                         value={enteredOtp}
                         onChange={(e) => setEnteredOtp(e.target.value)}
                         placeholder="Enter 6-digit code"
-                        className="checkout-input pl-10 text-xs py-2.5 font-mono font-bold tracking-widest text-center"
+                        className="checkout-input pl-10 text-base sm:text-xs py-2.5 font-mono font-bold tracking-widest text-center"
                       />
                     </div>
                   </div>
@@ -372,7 +377,7 @@ export function AuthModal({
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="At least 4 characters"
-                        className="checkout-input pl-10 pr-10 text-xs py-2.5"
+                        className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                       />
                       <button
                         type="button"
@@ -396,7 +401,7 @@ export function AuthModal({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-type new password"
-                        className="checkout-input pl-10 text-xs py-2.5"
+                        className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                       />
                     </div>
                   </div>
@@ -632,7 +637,7 @@ export function AuthModal({
                                 value={signInEmail}
                                 onChange={(e) => setSignInEmail(e.target.value)}
                                 placeholder="you@email.com or 03001234567"
-                                className="checkout-input pl-10 text-xs py-2.5"
+                                className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                               />
                             </div>
                           </div>
@@ -661,7 +666,7 @@ export function AuthModal({
                                 value={signInPassword}
                                 onChange={(e) => setSignInPassword(e.target.value)}
                                 placeholder="Enter account password"
-                                className="checkout-input pl-10 pr-10 text-xs py-2.5"
+                                className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                               />
                               <button
                                 type="button"
@@ -699,7 +704,7 @@ export function AuthModal({
                                 value={signUpName}
                                 onChange={(e) => setSignUpName(e.target.value)}
                                 placeholder="Your full name"
-                                className="checkout-input pl-10 text-xs py-2.5"
+                                className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                               />
                             </div>
                           </div>
@@ -716,12 +721,12 @@ export function AuthModal({
                                 value={signUpEmail}
                                 onChange={(e) => setSignUpEmail(e.target.value)}
                                 placeholder="you@email.com"
-                                className="checkout-input pl-10 text-xs py-2.5"
+                                className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                               />
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-2.5">
                             <div>
                               <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                                 Mobile Number *
@@ -734,7 +739,7 @@ export function AuthModal({
                                   value={signUpPhone}
                                   onChange={(e) => setSignUpPhone(e.target.value)}
                                   placeholder="0300 1234567"
-                                  className="checkout-input pl-10 text-xs py-2.5"
+                                  className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                                 />
                               </div>
                             </div>
@@ -744,11 +749,11 @@ export function AuthModal({
                                 City *
                               </label>
                               <div className="relative">
-                                <MapPin size={16} className="absolute left-3 top-3 text-palm-400" />
+                                <MapPin size={16} className="absolute left-3 top-3.5 sm:top-3 text-palm-400" />
                                 <select
                                   value={signUpCity}
                                   onChange={(e) => setSignUpCity(e.target.value)}
-                                  className="checkout-input pl-9 text-xs py-2.5 font-bold cursor-pointer"
+                                  className="checkout-input pl-9 text-base sm:text-xs py-2.5 font-bold cursor-pointer"
                                 >
                                   {CITIES.map((c) => (
                                     <option key={c.id} value={c.name}>
@@ -769,7 +774,7 @@ export function AuthModal({
                               value={signUpAddress}
                               onChange={(e) => setSignUpAddress(e.target.value)}
                               placeholder="House / Street / Area"
-                              className="checkout-input text-xs py-2"
+                              className="checkout-input text-base sm:text-xs py-2.5 sm:py-2"
                             />
                           </div>
 
@@ -785,7 +790,7 @@ export function AuthModal({
                                 value={signUpPassword}
                                 onChange={(e) => setSignUpPassword(e.target.value)}
                                 placeholder="Create a secure password"
-                                className="checkout-input pl-10 pr-10 text-xs py-2.5"
+                                className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                               />
                               <button
                                 type="button"
@@ -826,7 +831,7 @@ export function AuthModal({
                             required
                             value={adminUsername}
                             onChange={(e) => setAdminUsername(e.target.value)}
-                            className="checkout-input pl-10 text-xs py-2.5"
+                            className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                           />
                         </div>
                       </div>
@@ -854,7 +859,7 @@ export function AuthModal({
                             required
                             value={adminPassword}
                             onChange={(e) => setAdminPassword(e.target.value)}
-                            className="checkout-input pl-10 pr-10 text-xs py-2.5"
+                            className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                           />
                           <button
                             type="button"

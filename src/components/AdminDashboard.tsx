@@ -61,6 +61,7 @@ import {
 } from '@/utils/icons';
 import { OrderReceiptModal } from './OrderReceiptModal';
 import { AdminAnalyticsSettings } from './AdminAnalyticsSettings';
+import { readAndOptimizeImage } from '@/utils/image';
 
 interface Props {
   open: boolean;
@@ -351,30 +352,31 @@ export function AdminDashboard({
     }, 500);
   };
 
-  const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setLogoUploadError('Please select a valid image file (PNG, JPG, SVG, WebP)');
+      e.target.value = '';
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setLogoUploadError('Image size exceeds 2MB limit. Please choose a smaller file.');
+    if (file.size > 12 * 1024 * 1024) {
+      setLogoUploadError('Image size exceeds 12MB limit. Please choose a smaller file.');
+      e.target.value = '';
       return;
     }
     setLogoUploadError(null);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        setStoreLogo(dataUrl);
-        showToast('New icon loaded into preview! Click "Save Settings" to publish live.');
-      }
-    };
-    reader.onerror = () => {
+    try {
+      const optimized = await readAndOptimizeImage(file, {
+        maxWidth: 512,
+        maxHeight: 512,
+        quality: 0.9,
+      });
+      setStoreLogo(optimized);
+      showToast('New icon loaded into preview! Click "Save Settings" to publish live.');
+    } catch {
       setLogoUploadError('Could not read image file. Please try another.');
-    };
-    reader.readAsDataURL(file);
+    }
     e.target.value = '';
   };
 
@@ -491,31 +493,31 @@ export function AdminDashboard({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex bg-cream-100 text-palm-950 font-body antialiased overflow-hidden">
+    <div className="fixed inset-0 z-[100] flex h-[100dvh] bg-cream-100 text-palm-950 font-body antialiased overflow-hidden">
       {/* Toast notification */}
       {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[150] flex items-center gap-2.5 rounded-full bg-palm-900 text-cream-50 px-6 py-3 shadow-lift text-xs font-bold animate-popIn border border-palm-700">
-          <CheckCircle2 size={16} className="text-coral-500" />
-          <span>{toastMessage}</span>
+        <div className="fixed top-4 sm:top-5 left-1/2 -translate-x-1/2 z-[150] w-[92vw] sm:w-auto max-w-md flex items-center justify-center gap-2 rounded-full bg-palm-900 text-cream-50 px-4 sm:px-6 py-2.5 sm:py-3 shadow-lift text-xs font-bold animate-popIn border border-palm-700 text-center">
+          <CheckCircle2 size={16} className="text-coral-500 shrink-0" />
+          <span className="truncate sm:whitespace-normal">{toastMessage}</span>
         </div>
       )}
 
       {/* --- LEFT SIDEBAR --- */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-palm-200/80 bg-white transition-transform duration-300 ease-in-out md:static md:translate-x-0 shadow-soft',
+          'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] md:w-64 flex-col border-r border-palm-200/80 bg-white transition-transform duration-300 ease-in-out md:static md:translate-x-0 shadow-soft pb-safe',
           mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'
         )}
       >
-        <div className="flex h-16 items-center justify-between border-b border-palm-100 px-5">
-          <div className="flex items-center gap-2.5">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-palm-100 px-5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={storeLogo || '/logo.png'}
               alt="Brand Logo"
               className="h-9 w-9 shrink-0 rounded-xl object-contain drop-shadow-sm"
             />
-            <div className="flex flex-col leading-none">
-              <span className="font-display text-base font-extrabold text-palm-900">
+            <div className="flex flex-col leading-none min-w-0">
+              <span className="font-display text-base font-extrabold text-palm-900 truncate">
                 {storeName || 'Natura Coco'}
               </span>
               <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-palm-500">
@@ -525,13 +527,14 @@ export function AdminDashboard({
           </div>
           <button
             onClick={() => setMobileSidebarOpen(false)}
-            className="md:hidden text-palm-400 hover:text-palm-700 cursor-pointer"
+            className="md:hidden flex h-9 w-9 items-center justify-center rounded-xl text-palm-500 hover:bg-palm-50 hover:text-palm-800 cursor-pointer shrink-0"
+            aria-label="Close sidebar"
           >
             <X size={18} />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1.5 p-3.5 overflow-y-auto no-scrollbar">
+        <nav className="flex-1 min-h-0 space-y-1.5 p-3.5 overflow-y-auto touch-scroll no-scrollbar">
           <SidebarItem
             active={activeTab === 'dashboard'}
             onClick={() => {
@@ -665,46 +668,50 @@ export function AdminDashboard({
       )}
 
       {/* --- RIGHT MAIN PANEL --- */}
-      <div className="flex flex-1 flex-col overflow-hidden bg-cream-50">
-        <header className="flex h-16 items-center justify-between border-b border-palm-200/70 bg-white/90 backdrop-blur px-4 md:px-8 shadow-xs">
-          <div className="flex items-center gap-3">
+      <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-cream-50 min-w-0">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-palm-200/70 bg-white/90 backdrop-blur px-3 sm:px-4 md:px-8 shadow-xs">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setMobileSidebarOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-palm-200 text-palm-700 md:hidden cursor-pointer"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-palm-200 text-palm-700 md:hidden cursor-pointer"
+              aria-label="Open admin navigation"
             >
               <Menu size={18} />
             </button>
-            <span className="text-xs font-semibold text-palm-500">
-              Admin Portal <span className="mx-1 text-palm-300">/</span>{' '}
+            <span className="text-xs font-semibold text-palm-500 truncate">
+              <span className="hidden min-[420px]:inline">
+                Admin Portal <span className="mx-1 text-palm-300">/</span>{' '}
+              </span>
               <span className="font-extrabold text-palm-900 capitalize font-display">
                 {activeTab === 'banners'
                   ? 'Hero Banners'
                   : activeTab === 'analytics'
-                  ? 'Analytics & Tracking Pixels'
+                  ? 'Analytics & Pixels'
                   : activeTab === 'settings'
                   ? 'Website Settings'
                   : activeTab === 'categories'
-                  ? 'Categories Management'
+                  ? 'Categories'
                   : activeTab === 'customers'
-                  ? 'Customer Accounts & CRM'
+                  ? 'Customers & CRM'
                   : activeTab}
               </span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               onClick={() => {
                 onRefresh();
                 showToast('Synchronized with backend server');
               }}
-              className="btn-ghost py-2 px-3.5 text-xs font-semibold cursor-pointer"
+              className="btn-ghost py-2 px-2.5 sm:px-3.5 text-xs font-semibold cursor-pointer"
+              aria-label="Refresh Data"
             >
-              <RefreshCw size={13} className="text-palm-600" />
+              <RefreshCw size={14} className="text-palm-600" />
               <span className="hidden sm:inline">Refresh Data</span>
             </button>
 
-            <div className="flex items-center gap-2 rounded-full border border-palm-200 bg-white px-2.5 py-1 shadow-soft">
+            <div className="hidden min-[400px]:flex items-center gap-2 rounded-full border border-palm-200 bg-white px-2 sm:px-2.5 py-1 shadow-soft">
               <div className="flex h-7 w-7 items-center justify-center rounded-full bg-palm-600 text-xs font-extrabold text-white">
                 A
               </div>
@@ -716,22 +723,22 @@ export function AdminDashboard({
 
             <button
               onClick={onClose}
-              className="btn-primary py-2 px-4 text-xs font-bold cursor-pointer"
+              className="btn-primary py-2 px-3 sm:px-4 text-xs font-bold cursor-pointer whitespace-nowrap"
             >
               Store View
             </button>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-8 no-scrollbar">
+        <main className="flex-1 min-h-0 overflow-y-auto touch-scroll p-3.5 sm:p-5 md:p-8 pb-safe no-scrollbar">
           {/* ========================================================= */}
           {/* TAB 1: DASHBOARD                                          */}
           {/* ========================================================= */}
           {activeTab === 'dashboard' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                     Admin Dashboard
                   </h1>
                   <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -750,21 +757,21 @@ export function AdminDashboard({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <NaturaMetricCard label="Total Products" value={stats.totalProducts.toString()} badge="Catalog Active" />
                 <NaturaMetricCard label="Categories" value={stats.totalCategories.toString()} badge="Sections" />
-                <NaturaMetricCard label="Nationwide Shipping" value={stats.nationwideCount.toString()} badge="Coconuts" />
-                <NaturaMetricCard label="Karachi Express Only" value={stats.karachiOnlyCount.toString()} badge="Juices & Shakes" />
+                <NaturaMetricCard label="Nationwide" value={stats.nationwideCount.toString()} badge="Coconuts" />
+                <NaturaMetricCard label="Karachi Express" value={stats.karachiOnlyCount.toString()} badge="Juices & Shakes" />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <NaturaMetricCard label="In-Stock Rate" value={`${stats.stockRate}%`} badge="Inventory" />
                 <NaturaMetricCard label="Hero Banners" value={stats.activeBanners.toString()} badge="Homepage" />
                 <NaturaMetricCard label="Pending Orders" value={stats.pendingOrders.toString()} badge="Fulfillment" />
-                <NaturaMetricCard label="Gross Revenue (COD)" value={rs(stats.totalRevenue)} badge="Orders Total" />
+                <NaturaMetricCard label="Gross Revenue" value={rs(stats.totalRevenue)} badge="Orders Total" />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <NaturaActionCard
                   title="Manage Products"
                   highlight={`${stats.totalProducts} Items`}
@@ -797,10 +804,10 @@ export function AdminDashboard({
           {/* TAB 2: PRODUCTS & STOCK                                   */}
           {/* ========================================================= */}
           {activeTab === 'products' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                     Products & Inventory ({products.length})
                   </h1>
                   <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -817,17 +824,17 @@ export function AdminDashboard({
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-3xl border border-palm-200/80 shadow-soft">
                 <div className="relative flex-1 max-w-md">
-                  <Search size={16} className="absolute left-3.5 top-3 text-palm-400" />
+                  <Search size={16} className="absolute left-3.5 top-3.5 sm:top-3 text-palm-400" />
                   <input
                     type="text"
                     placeholder="Search by name, category, or badge..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full rounded-2xl border border-palm-200 bg-cream-50/60 py-2.5 pl-9 pr-3 text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
+                    className="w-full rounded-2xl border border-palm-200 bg-cream-50/60 py-2.5 pl-9 pr-3 text-base sm:text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 self-end sm:self-auto">
+                <div className="flex flex-wrap items-center gap-1.5 justify-start sm:justify-end self-stretch sm:self-auto">
                   {unassignedProducts.length > 0 && (
                     <button
                       onClick={() =>
@@ -939,8 +946,8 @@ export function AdminDashboard({
                           </div>
 
                           {isUnassigned && (
-                            <div className="mt-2 p-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-black text-amber-900">Assign:</span>
+                            <div className="mt-2 p-2 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[10px] font-black text-amber-900 shrink-0">Assign:</span>
                               <select
                                 value=""
                                 onChange={async (e) => {
@@ -950,7 +957,7 @@ export function AdminDashboard({
                                   const targetCat = categories.find((c) => c.id === newCatId);
                                   showToast(`Assigned "${p.name}" to category "${targetCat?.name || newCatId}"!`);
                                 }}
-                                className="rounded-lg border border-amber-300 bg-white py-1 px-2 text-[10px] font-bold text-amber-950 cursor-pointer outline-none"
+                                className="min-w-0 flex-1 sm:flex-initial rounded-lg border border-amber-300 bg-white py-1.5 px-2 text-xs font-bold text-amber-950 cursor-pointer outline-none"
                               >
                                 <option value="" disabled>Select Category...</option>
                                 {categories.map((c) => (
@@ -986,14 +993,15 @@ export function AdminDashboard({
                       <div className="mt-4 pt-3 border-t border-palm-100 flex items-center justify-between gap-2">
                         <button
                           onClick={() => setEditingProduct(p)}
-                          className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-palm-200 bg-palm-50/80 py-2 text-xs font-bold text-palm-900 hover:bg-palm-100 hover:border-palm-300 transition cursor-pointer"
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-palm-200 bg-palm-50/80 py-2.5 text-xs font-bold text-palm-900 hover:bg-palm-100 hover:border-palm-300 transition cursor-pointer"
                         >
                           <Edit2 size={13} /> Edit Specs & Picture
                         </button>
                         <button
                           onClick={() => setDeletingProduct(p)}
-                          className="flex h-8 w-8 items-center justify-center rounded-full border border-coral-200 text-coral-600 hover:bg-coral-50 active:scale-95 transition cursor-pointer"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-coral-200 text-coral-600 hover:bg-coral-50 active:scale-95 transition cursor-pointer"
                           title="Delete Product"
+                          aria-label="Delete Product"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1009,22 +1017,22 @@ export function AdminDashboard({
           {/* TAB 3: CATEGORIES MANAGEMENT (REORDER, ICONS, MOVE PRODUCTS) */}
           {/* ========================================================= */}
           {activeTab === 'categories' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                     Categories Management ({localCategories.length})
                   </h1>
                   <p className="mt-1 text-xs text-palm-600 font-medium">
                     Reorder category positions on the live storefront, set custom visual icons, and view or move products between categories.
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={handleSaveCategoriesOrder}
                     disabled={savingCategories}
-                    className="btn-primary py-2.5 px-5 text-xs font-bold shadow-soft flex items-center gap-2 cursor-pointer bg-palm-800 hover:bg-palm-900"
+                    className="btn-primary flex-1 sm:flex-initial justify-center py-2.5 px-4 sm:px-5 text-xs font-bold shadow-soft flex items-center gap-2 cursor-pointer bg-palm-800 hover:bg-palm-900"
                     title="Save categories display order live to website"
                   >
                     <Save size={15} />
@@ -1033,7 +1041,7 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={() => setIsCreatingCategory(true)}
-                    className="btn-primary py-2.5 px-5 text-xs font-bold shadow-soft flex items-center gap-2 cursor-pointer"
+                    className="btn-primary flex-1 sm:flex-initial justify-center py-2.5 px-4 sm:px-5 text-xs font-bold shadow-soft flex items-center gap-2 cursor-pointer"
                   >
                     <Plus size={16} /> Add Category
                   </button>
@@ -1043,37 +1051,37 @@ export function AdminDashboard({
               {/* Search & Stats Bar */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-3xl border border-palm-200/80 shadow-soft">
                 <div className="relative flex-1 max-w-md">
-                  <Search size={16} className="absolute left-3.5 top-3 text-palm-400" />
+                  <Search size={16} className="absolute left-3.5 top-3.5 sm:top-3 text-palm-400" />
                   <input
                     type="text"
                     placeholder="Search categories by name, tagline, or id..."
                     value={categorySearch}
                     onChange={(e) => setCategorySearch(e.target.value)}
-                    className="w-full rounded-2xl border border-palm-200 bg-cream-50/60 py-2.5 pl-9 pr-3 text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
+                    className="w-full rounded-2xl border border-palm-200 bg-cream-50/60 py-2.5 pl-9 pr-3 text-base sm:text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
                   />
                 </div>
-                <div className="flex items-center gap-3 text-xs font-bold text-palm-600">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-bold text-palm-600">
                   <span>Store Sequence: <span className="font-extrabold text-palm-900">Top to Bottom</span></span>
-                  <span className="text-palm-300">|</span>
+                  <span className="text-palm-300 hidden min-[380px]:inline">|</span>
                   <span>Total Groups: <span className="font-extrabold text-palm-900">{localCategories.length}</span></span>
                 </div>
               </div>
 
               {/* Unassigned / No-Category Products Section (if any category was deleted) */}
               {unassignedProducts.length > 0 && (
-                <div className="rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/80 p-5 shadow-soft space-y-4 animate-fadeIn">
+                <div className="rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/80 p-4 sm:p-5 shadow-soft space-y-4 animate-fadeIn">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-200/80 pb-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-start sm:items-center gap-3">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-soft">
                         <AlertCircle size={20} />
                       </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-display text-base font-black text-amber-950">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-sm sm:text-base font-black text-amber-950">
                             Unassigned Products ({unassignedProducts.length}) — No Category
                           </h3>
                           <span className="chip bg-amber-200 text-amber-900 text-[10px] font-black border border-amber-300">
-                            Category Deleted / Needs Assignment
+                            Needs Assignment
                           </span>
                         </div>
                         <p className="text-xs text-amber-800 mt-0.5">
@@ -1133,7 +1141,7 @@ export function AdminDashboard({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 {filteredCategories.map((c) => {
                   const originalIndex = localCategories.findIndex((item) => item.id === c.id);
                   const catProducts = products.filter((p) => p.categoryId === c.id);
@@ -1142,11 +1150,11 @@ export function AdminDashboard({
                   return (
                     <div
                       key={c.id}
-                      className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card hover:shadow-lift transition-all duration-300 space-y-4"
+                      className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card hover:shadow-lift transition-all duration-300 space-y-4"
                     >
                       {/* Category Header */}
-                      <div className="flex items-start justify-between gap-3 border-b border-palm-100 pb-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex flex-col min-[440px]:flex-row items-start justify-between gap-3 border-b border-palm-100 pb-3">
+                        <div className="flex items-center gap-3 min-w-0 w-full min-[440px]:w-auto">
                           {/* Visual Category Icon Container */}
                           <div
                             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-palm-700 text-white shadow-soft ring-2 ring-palm-100 overflow-hidden"
@@ -1276,8 +1284,8 @@ export function AdminDashboard({
                                 </div>
 
                                 {/* Direct Product Move to Another Category */}
-                                <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0 bg-white/90 p-1 rounded-xl border border-palm-200/80 shadow-2xs">
-                                  <span className="text-[10px] text-palm-500 font-bold pl-1">Move to:</span>
+                                <div className="flex items-center justify-between sm:justify-start gap-1.5 w-full sm:w-auto shrink-0 bg-white/90 p-1.5 rounded-xl border border-palm-200/80 shadow-2xs">
+                                  <span className="text-[10px] text-palm-500 font-bold pl-1 shrink-0">Move to:</span>
                                   <select
                                     value={p.categoryId}
                                     onChange={async (e) => {
@@ -1287,7 +1295,7 @@ export function AdminDashboard({
                                       const targetCat = categories.find((cat) => cat.id === newCatId);
                                       showToast(`Moved "${p.name}" to category "${targetCat?.name || newCatId}"!`);
                                     }}
-                                    className="rounded-lg border border-palm-200 bg-cream-50 py-1 px-2 text-[11px] font-bold text-palm-900 hover:border-palm-400 cursor-pointer outline-none transition"
+                                    className="min-w-0 flex-1 sm:flex-initial rounded-lg border border-palm-200 bg-cream-50 py-1 px-2 text-xs sm:text-[11px] font-bold text-palm-900 hover:border-palm-400 cursor-pointer outline-none transition"
                                     title="Move product into another category"
                                   >
                                     <option value={c.id} disabled>Change Category...</option>
@@ -1314,10 +1322,10 @@ export function AdminDashboard({
           {/* TAB 4: CUSTOMER ORDERS (With Edit, Delete, and Slip Icons) */}
           {/* ========================================================= */}
           {activeTab === 'orders' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                     Customer Orders ({orders.length})
                   </h1>
                   <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -1334,7 +1342,7 @@ export function AdminDashboard({
               </div>
 
               {orders.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-palm-200 bg-white p-12 text-center shadow-soft">
+                <div className="rounded-3xl border border-dashed border-palm-200 bg-white p-10 sm:p-12 text-center shadow-soft">
                   <ShoppingBag size={40} className="mx-auto text-palm-300" />
                   <h3 className="mt-3 font-display text-base font-extrabold text-palm-900">No orders placed yet</h3>
                   <p className="mt-1 text-xs text-palm-500">
@@ -1347,14 +1355,14 @@ export function AdminDashboard({
                     <div
                       key={o.ref}
                       className={cn(
-                        "rounded-3xl border p-5 shadow-card space-y-4 transition",
+                        "rounded-3xl border p-4 sm:p-5 shadow-card space-y-4 transition",
                         o.stage === 'delivered'
                           ? 'border-emerald-300 bg-emerald-50/20 hover:border-emerald-400'
                           : 'border-palm-200/80 bg-white hover:border-palm-300'
                       )}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
-                        <div className="flex items-center gap-2 sm:gap-3">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-palm-100 pb-3">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                           <span className="chip bg-palm-100 font-mono text-xs font-bold text-palm-900">
                             {o.ref}
                           </span>
@@ -1385,7 +1393,7 @@ export function AdminDashboard({
                         </div>
 
                         {/* Order Action Controls: Stage Dropdown + Quick Done + Edit + Slip + Delete */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                           <span className="text-xs font-bold text-palm-600 hidden sm:inline">Stage:</span>
                           <select
                             value={o.stage || 'placed'}
@@ -1399,22 +1407,22 @@ export function AdminDashboard({
                               );
                             }}
                             className={cn(
-                              "rounded-full border px-3.5 py-1 text-xs font-bold cursor-pointer transition",
+                              "min-w-0 flex-1 sm:flex-initial max-w-full rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer transition",
                               o.stage === 'delivered'
                                 ? 'border-emerald-300 bg-emerald-50 text-emerald-900 font-black'
                                 : 'border-palm-200 bg-cream-50 text-palm-900'
                             )}
                           >
-                            <option value="placed">1. Placed (Order Confirmed)</option>
-                            <option value="prep">2. In Preparation (Kitchen)</option>
-                            <option value="transit">3. In Transit / Ready for Pickup</option>
-                            <option value="delivered">4. Delivered / Collected (✅ Done)</option>
+                            <option value="placed">1. Placed (Confirmed)</option>
+                            <option value="prep">2. In Preparation</option>
+                            <option value="transit">3. In Transit / Pickup</option>
+                            <option value="delivered">4. Delivered (✅ Done)</option>
                           </select>
 
                           {/* Quick Done Toggle / Indicator */}
                           {o.stage === 'delivered' ? (
                             <span
-                              className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-1 text-xs font-extrabold text-emerald-800"
+                              className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800 shrink-0"
                               title="Order is marked as complete"
                             >
                               <Check size={13} className="stroke-[3] text-emerald-600" />
@@ -1427,7 +1435,7 @@ export function AdminDashboard({
                                 await onUpdateOrderStatus(o.ref, 'delivered');
                                 showToast(`Order ${o.ref} marked as Done & Delivered!`);
                               }}
-                              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition cursor-pointer active:scale-95 shadow-xs"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition cursor-pointer active:scale-95 shadow-xs shrink-0"
                               title="Click to instantly complete order (Mark as Done)"
                             >
                               <CheckCircle2 size={13} className="text-emerald-600" />
@@ -1438,18 +1446,19 @@ export function AdminDashboard({
                           {/* Print / View Slip Icon Button */}
                           <button
                             onClick={() => setViewingSlipOrder(o)}
-                            className="flex items-center gap-1.5 rounded-full border border-palm-200 bg-palm-50 px-3 py-1 text-xs font-bold text-palm-800 hover:bg-palm-100 transition cursor-pointer"
+                            className="flex items-center gap-1.5 rounded-full border border-palm-200 bg-palm-50 px-3 py-1.5 text-xs font-bold text-palm-800 hover:bg-palm-100 transition cursor-pointer shrink-0"
                             title="Print Tax Slip / PDF Invoice"
                           >
                             <Receipt size={14} className="text-palm-600" />
-                            <span className="hidden sm:inline">Slip</span>
+                            <span>Slip</span>
                           </button>
 
                           {/* Edit Order Icon Button */}
                           <button
                             onClick={() => setEditingOrder(o)}
-                            className="flex h-7 w-7 items-center justify-center rounded-full border border-palm-200 text-palm-700 hover:bg-palm-100 transition cursor-pointer"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-palm-200 text-palm-700 hover:bg-palm-100 transition cursor-pointer"
                             title="Edit Order Details"
+                            aria-label="Edit Order"
                           >
                             <Edit2 size={13} />
                           </button>
@@ -1457,8 +1466,9 @@ export function AdminDashboard({
                           {/* Delete Order Icon Button */}
                           <button
                             onClick={() => setDeletingOrder(o)}
-                            className="flex h-7 w-7 items-center justify-center rounded-full border border-coral-200 text-coral-600 hover:bg-coral-50 transition cursor-pointer"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-coral-200 text-coral-600 hover:bg-coral-50 transition cursor-pointer"
                             title="Delete Order"
+                            aria-label="Delete Order"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -1505,7 +1515,14 @@ export function AdminDashboard({
                         <div>
                           <span className="font-bold text-palm-500 uppercase tracking-wider block">Total & Payment</span>
                           <p className="mt-1 text-palm-700">Payment: <strong className="text-palm-900">{o.paymentMethod || 'COD'}</strong></p>
-                          <p className="text-palm-700">Delivery Fee: {rs(o.deliveryFee)}</p>
+                          <p className="text-palm-700">
+                            Delivery Fee:{' '}
+                            {o.mode !== 'pickup' &&
+                            o.paymentMethod?.toLowerCase().includes('bykea') &&
+                            o.deliveryFee === 0
+                              ? 'With Order Confirmation (Bykea)'
+                              : rs(o.deliveryFee)}
+                          </p>
                           <p className="mt-1 font-display text-base font-extrabold text-coral-600">
                             Total: {rs(o.total)}
                           </p>
@@ -1522,10 +1539,10 @@ export function AdminDashboard({
           {/* TAB: CUSTOMER ACCOUNTS (FULL CRUD & CRM)                  */}
           {/* ========================================================= */}
           {activeTab === 'customers' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                     Customer Accounts ({customers.length})
                   </h1>
                   <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -1541,23 +1558,23 @@ export function AdminDashboard({
               </div>
 
               {/* Customer Metric Highlights */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <NaturaMetricCard label="Total Customers" value={stats.totalCustomers.toString()} badge="Registered" />
                 <NaturaMetricCard label="Active Accounts" value={stats.activeCustomers.toString()} badge="Verified" />
-                <NaturaMetricCard label="Blocked / Inactive" value={stats.blockedCustomers.toString()} badge="Access Suspended" />
-                <NaturaMetricCard label="Total Customer Spend" value={rs(stats.customerSpendTotal)} badge="Lifetime GMV" />
+                <NaturaMetricCard label="Blocked" value={stats.blockedCustomers.toString()} badge="Suspended" />
+                <NaturaMetricCard label="Total Spend" value={rs(stats.customerSpendTotal)} badge="Lifetime GMV" />
               </div>
 
               {/* Search and Status Filters */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-3xl border border-palm-200/80 shadow-soft">
                 <div className="relative flex-1 max-w-md">
-                  <Search size={16} className="absolute left-3.5 top-3 text-palm-400" />
+                  <Search size={16} className="absolute left-3.5 top-3.5 sm:top-3 text-palm-400" />
                   <input
                     type="text"
                     placeholder="Search by name, email, phone, or city..."
                     value={customerSearch}
                     onChange={(e) => setCustomerSearch(e.target.value)}
-                    className="w-full rounded-2xl border border-palm-200 bg-cream-50/60 py-2.5 pl-9 pr-3 text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
+                    className="w-full rounded-2xl border border-palm-200 bg-cream-50/60 py-2.5 pl-9 pr-14 text-base sm:text-xs font-medium text-palm-900 outline-none focus:border-palm-500 focus:bg-white"
                   />
                   {customerSearch && (
                     <button
@@ -1569,7 +1586,7 @@ export function AdminDashboard({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                <div className="flex flex-wrap items-center gap-1.5 justify-start sm:justify-end self-stretch sm:self-auto">
                   <span className="text-xs font-bold text-palm-600 mr-1">Status:</span>
                   <button
                     onClick={() => setCustomerStatusFilter('all')}
@@ -1607,9 +1624,9 @@ export function AdminDashboard({
                 </div>
               </div>
 
-              {/* Customer List / Table */}
+              {/* Customer List / Mobile Cards + Desktop Table */}
               {filteredCustomers.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-palm-200 bg-white p-12 text-center shadow-soft">
+                <div className="rounded-3xl border border-dashed border-palm-200 bg-white p-10 sm:p-12 text-center shadow-soft">
                   <Users size={40} className="mx-auto text-palm-300" />
                   <h3 className="mt-3 font-display text-base font-extrabold text-palm-900">
                     No customers found
@@ -1625,14 +1642,140 @@ export function AdminDashboard({
                       setCustomerStatusFilter('all');
                       setIsCreatingCustomer(true);
                     }}
-                    className="mt-4 btn-primary py-2 px-5 text-xs font-bold inline-flex items-center gap-2"
+                    className="mt-4 btn-primary py-2 px-5 text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <UserPlus size={14} /> Add Customer
                   </button>
                 </div>
               ) : (
                 <div className="rounded-3xl border border-palm-200/80 bg-white shadow-card overflow-hidden">
-                  <div className="overflow-x-auto">
+                  {/* MOBILE CARD VIEW (< md) */}
+                  <div className="md:hidden divide-y divide-palm-100">
+                    {filteredCustomers.map((c) => {
+                      const cleanCustPhone = (c.phone || '').replace(/\D/g, '');
+                      const customerOrders = orders.filter((o) => {
+                        if (o.customerId && o.customerId === c.id) return true;
+                        if (o.customerEmail && c.email && o.customerEmail.toLowerCase() === c.email.toLowerCase()) return true;
+                        const cleanOrderPhone = (o.phone || '').replace(/\D/g, '');
+                        if (cleanCustPhone.length >= 7 && cleanOrderPhone.length >= 7) {
+                          if (cleanOrderPhone.endsWith(cleanCustPhone.slice(-7)) || cleanCustPhone.endsWith(cleanOrderPhone.slice(-7))) {
+                            return true;
+                          }
+                        }
+                        return false;
+                      });
+                      const sumOrdersSpend = customerOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+                      const calculatedOrders = Math.max(c.totalOrders || 0, customerOrders.length);
+                      const calculatedSpend = Math.max(c.totalSpent || 0, sumOrdersSpend);
+
+                      return (
+                        <div key={`mob-${c.id}`} className="p-4 space-y-3 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-palm-100 text-palm-800 font-display font-extrabold text-sm shadow-soft">
+                                {c.name.slice(0, 2).toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="font-display font-extrabold text-sm text-palm-900 truncate">
+                                  {c.name}
+                                </h4>
+                                <span className="text-[11px] text-palm-400 font-medium block">
+                                  Joined {c.registeredAt || 'Recently'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextStatus = c.status === 'active' ? 'blocked' : 'active';
+                                await onEditCustomer(c.id, { status: nextStatus });
+                                showToast(
+                                  `Customer ${c.name} status updated to ${nextStatus.toUpperCase()}`
+                                );
+                              }}
+                              className={cn(
+                                'shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold border transition cursor-pointer active:scale-95',
+                                c.status === 'active'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-coral-50 text-coral-700 border-coral-200'
+                              )}
+                            >
+                              {c.status === 'active' ? <UserCheck size={12} /> : <UserX size={12} />}
+                              <span>{c.status === 'active' ? 'Active' : 'Blocked'}</span>
+                            </button>
+                          </div>
+
+                          <div className="rounded-2xl bg-cream-50/70 border border-palm-100 p-3 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <a
+                                href={`tel:${c.phone}`}
+                                className="flex items-center gap-1.5 font-bold text-palm-900 hover:text-coral-600"
+                              >
+                                <Phone size={12} className="text-palm-500 shrink-0" />
+                                <span>{c.phone}</span>
+                              </a>
+                              <div className="flex items-center gap-1 text-[11px] text-palm-600">
+                                <Lock size={11} className="text-palm-400" />
+                                <code className="bg-palm-100 text-palm-800 font-mono font-bold px-1.5 py-0.5 rounded text-[10px] select-all">
+                                  {c.password || '123456'}
+                                </code>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-palm-700 text-[11px] break-all">
+                              <Mail size={12} className="text-palm-400 shrink-0" />
+                              <span>{c.email}</span>
+                            </div>
+                            <p className="text-[11px] text-palm-600 pt-0.5">
+                              <strong className="text-palm-800">{c.city || 'Karachi'}:</strong>{' '}
+                              {c.address || 'Standard City Delivery'}
+                            </p>
+                            {c.notes && (
+                              <p className="text-[10px] text-amber-700 italic">Note: {c.notes}</p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <div>
+                              <span className="text-palm-500 font-medium">Orders: </span>
+                              <strong className="text-palm-900">{calculatedOrders}</strong>
+                              <span className="mx-1.5 text-palm-300">·</span>
+                              <strong className="text-coral-600 font-extrabold">{rs(calculatedSpend)}</strong>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setViewingCustomerOrders(c)}
+                                className="flex items-center gap-1 rounded-xl bg-palm-50 border border-palm-200 px-2.5 py-2 text-xs font-bold text-palm-700 hover:bg-palm-100 transition cursor-pointer"
+                              >
+                                <History size={13} />
+                                <span>Orders</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCustomer(c)}
+                                className="flex h-8 w-8 items-center justify-center rounded-xl border border-palm-200 text-palm-700 hover:bg-palm-100 transition cursor-pointer"
+                                aria-label="Edit customer"
+                              >
+                                <Edit2 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingCustomer(c)}
+                                className="flex h-8 w-8 items-center justify-center rounded-xl border border-coral-200 text-coral-600 hover:bg-coral-50 transition cursor-pointer"
+                                aria-label="Delete customer"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* DESKTOP TABLE VIEW (>= md) */}
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-palm-200/80 bg-palm-50/50 text-palm-600 uppercase font-bold tracking-wider">
@@ -1809,9 +1952,9 @@ export function AdminDashboard({
           {/* TAB 5: CITY COVERAGE & DELIVERY                           */}
           {/* ========================================================= */}
           {activeTab === 'cities' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div>
-                <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                   City Coverage & Delivery
                 </h1>
                 <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -1819,9 +1962,9 @@ export function AdminDashboard({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-3">
-                  <div className="flex items-center justify-between">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="chip bg-palm-100 text-palm-800 font-bold">
                       Local Hub — Express Delivery
                     </span>
@@ -1836,8 +1979,8 @@ export function AdminDashboard({
                   </div>
                 </div>
 
-                <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-3">
-                  <div className="flex items-center justify-between">
+                <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="chip bg-coral-50 text-coral-600 font-bold">
                       Nationwide Shipping
                     </span>
@@ -1853,9 +1996,35 @@ export function AdminDashboard({
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card">
+              <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card">
                 <h3 className="font-display text-base font-extrabold text-palm-900 mb-3">Serviceable Cities</h3>
-                <div className="overflow-x-auto">
+
+                {/* MOBILE CARDS (< md) */}
+                <div className="md:hidden space-y-2.5">
+                  {CITIES.map((c) => (
+                    <div
+                      key={`mob-city-${c.id}`}
+                      className="rounded-2xl border border-palm-100 bg-cream-50/60 p-3.5 text-xs space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-extrabold text-sm text-palm-900">{c.name}</span>
+                          <span className="text-palm-500 ml-1.5">({c.province})</span>
+                        </div>
+                        <span className="font-extrabold text-palm-900">{rs(c.deliveryFee)}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-palm-600">ETA: {c.deliveryEta}</span>
+                        <span className={cn('chip py-0.5 text-[10px] font-bold', c.karachiOnly ? 'bg-palm-100 text-palm-800' : 'bg-coral-50 text-coral-600')}>
+                          {c.karachiOnly ? 'Full Catalog' : 'Fresh Coconuts'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* DESKTOP TABLE (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-palm-200 text-palm-400 uppercase font-bold tracking-wider">
@@ -1891,10 +2060,10 @@ export function AdminDashboard({
           {/* TAB 6: HERO BANNERS & SLIDERS                             */}
           {/* ========================================================= */}
           {activeTab === 'banners' && (
-            <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                     Hero Banners
                   </h1>
                   <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -1958,9 +2127,9 @@ export function AdminDashboard({
           {/* TAB 7: WEBSITE SETTINGS                                   */}
           {/* ========================================================= */}
           {activeTab === 'settings' && (
-            <div className="space-y-6 max-w-5xl mx-auto animate-fadeIn">
+            <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto animate-fadeIn">
               <div>
-                <h1 className="font-display text-3xl font-extrabold tracking-tight text-palm-900">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
                   Website Settings
                 </h1>
                 <p className="mt-1 text-xs text-palm-600 font-medium">
@@ -1968,7 +2137,7 @@ export function AdminDashboard({
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-5">
+              <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-palm-100 pb-3">
                   <div className="flex items-center gap-2">
                     <Store size={18} className="text-palm-700" />
@@ -2088,13 +2257,13 @@ export function AdminDashboard({
                     <label className="font-bold text-palm-700 block mb-1 text-[11px]">
                       Or Enter Image URL directly:
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                       <input
                         type="url"
                         value={logoInputUrl}
                         onChange={(e) => setLogoInputUrl(e.target.value)}
                         placeholder="e.g. https://i.ibb.co/JR6sdS6h/natura-coco-favicon.png"
-                        className="checkout-input py-2 text-xs flex-1"
+                        className="checkout-input py-2 text-base sm:text-xs flex-1"
                       />
                       <button
                         type="button"
@@ -2104,7 +2273,7 @@ export function AdminDashboard({
                           setLogoInputUrl('');
                           showToast('Logo URL applied to preview! Click "Save Settings" to save.');
                         }}
-                        className="rounded-xl bg-palm-700 hover:bg-palm-800 text-white px-4 py-2 text-xs font-bold transition shrink-0 cursor-pointer"
+                        className="rounded-xl bg-palm-700 hover:bg-palm-800 text-white px-4 py-2.5 sm:py-2 text-xs font-bold transition shrink-0 cursor-pointer"
                       >
                         Apply URL
                       </button>
@@ -2119,7 +2288,7 @@ export function AdminDashboard({
                       type="text"
                       value={storeName}
                       onChange={(e) => setStoreName(e.target.value)}
-                      className="checkout-input py-2.5 text-xs"
+                      className="checkout-input py-2.5 text-base sm:text-xs"
                     />
                   </div>
                   <div>
@@ -2128,7 +2297,7 @@ export function AdminDashboard({
                       type="text"
                       value={storePhone}
                       onChange={(e) => setStorePhone(e.target.value)}
-                      className="checkout-input py-2.5 text-xs font-bold"
+                      className="checkout-input py-2.5 text-base sm:text-xs font-bold"
                     />
                   </div>
                   <div>
@@ -2137,7 +2306,7 @@ export function AdminDashboard({
                       type="text"
                       value={storeEmail}
                       onChange={(e) => setStoreEmail(e.target.value)}
-                      className="checkout-input py-2.5 text-xs"
+                      className="checkout-input py-2.5 text-base sm:text-xs"
                     />
                   </div>
                   <div>
@@ -2146,7 +2315,7 @@ export function AdminDashboard({
                       type="number"
                       value={freeShippingThreshold}
                       onChange={(e) => setFreeShippingThreshold(e.target.value)}
-                      className="checkout-input py-2.5 text-xs font-bold"
+                      className="checkout-input py-2.5 text-base sm:text-xs font-bold"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -2155,7 +2324,7 @@ export function AdminDashboard({
                       type="text"
                       value={storeAddress}
                       onChange={(e) => setStoreAddress(e.target.value)}
-                      className="checkout-input py-2.5 text-xs"
+                      className="checkout-input py-2.5 text-base sm:text-xs"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -2165,7 +2334,7 @@ export function AdminDashboard({
                       value={storeAbout}
                       onChange={(e) => setStoreAbout(e.target.value)}
                       placeholder="Pure Nature, Real Hydration. 100% farm-fresh coconuts & natural cold-pressed juices delivered fresh and chilled to your doorstep."
-                      className="checkout-input py-2 text-xs"
+                      className="checkout-input py-2 text-base sm:text-xs"
                     />
                     <p className="mt-1 text-[10px] text-palm-500 font-medium">
                       This tagline appears directly beneath the brand logo in the website footer.
@@ -2175,7 +2344,7 @@ export function AdminDashboard({
               </div>
 
               {/* SECTION: ANALYTICS & TRACKING JUMP CARD */}
-              <div className="rounded-3xl border border-palm-200/80 bg-gradient-to-r from-palm-900 via-palm-800 to-palm-950 p-6 text-white shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="rounded-3xl border border-palm-200/80 bg-gradient-to-r from-palm-900 via-palm-800 to-palm-950 p-4 sm:p-6 text-white shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 backdrop-blur border border-white/20 text-coral-400">
                     <Activity size={22} />
@@ -2260,9 +2429,9 @@ export function AdminDashboard({
       {/* --- IN-APP PRODUCT DELETE CONFIRMATION MODAL --- */}
       {deletingProduct && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4">
             <div className="flex items-center gap-3 text-coral-600">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
                 <Trash2 size={20} />
               </span>
               <div>
@@ -2285,11 +2454,11 @@ export function AdminDashboard({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingProduct(null)}
-                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
               >
                 Cancel
               </button>
@@ -2301,7 +2470,7 @@ export function AdminDashboard({
                   setDeletingProduct(null);
                   showToast(`Product "${name}" deleted successfully!`);
                 }}
-                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer"
+                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer text-center"
               >
                 Yes, Delete Product
               </button>
@@ -2313,16 +2482,16 @@ export function AdminDashboard({
       {/* --- IN-APP CATEGORY DELETE CONFIRMATION MODAL --- */}
       {deletingCategory && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4">
             <div className="flex items-center gap-3 text-coral-600">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
                 <Trash2 size={20} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-display text-base font-extrabold text-palm-900">
                   Delete Category?
                 </h3>
-                <p className="text-xs text-palm-500">Remove &quot;{deletingCategory.name}&quot; from store.</p>
+                <p className="text-xs text-palm-500 truncate">Remove &quot;{deletingCategory.name}&quot; from store.</p>
               </div>
             </div>
 
@@ -2335,11 +2504,11 @@ export function AdminDashboard({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingCategory(null)}
-                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
               >
                 Cancel
               </button>
@@ -2351,7 +2520,7 @@ export function AdminDashboard({
                   setDeletingCategory(null);
                   showToast(`Category "${name}" deleted!`);
                 }}
-                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer"
+                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer text-center"
               >
                 Yes, Delete Category
               </button>
@@ -2363,12 +2532,12 @@ export function AdminDashboard({
       {/* --- IN-APP ORDER DELETE CONFIRMATION MODAL --- */}
       {deletingOrder && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4">
             <div className="flex items-center gap-3 text-coral-600">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
                 <Trash2 size={20} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-display text-base font-extrabold text-palm-900">
                   Delete Customer Order?
                 </h3>
@@ -2380,11 +2549,11 @@ export function AdminDashboard({
               Are you sure you want to delete order <strong>{deletingOrder.ref}</strong> placed by <strong>{deletingOrder.phone}</strong>?
             </p>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingOrder(null)}
-                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
               >
                 Cancel
               </button>
@@ -2396,7 +2565,7 @@ export function AdminDashboard({
                   setDeletingOrder(null);
                   showToast(`Order ${ref} deleted successfully!`);
                 }}
-                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer"
+                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer text-center"
               >
                 Yes, Delete Order
               </button>
@@ -2475,16 +2644,16 @@ export function AdminDashboard({
       {/* --- IN-APP CUSTOMER DELETE CONFIRMATION MODAL --- */}
       {deletingCustomer && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4">
             <div className="flex items-center gap-3 text-coral-600">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-coral-100 text-coral-600">
                 <Trash2 size={20} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-display text-base font-extrabold text-palm-900">
                   Delete Customer Account?
                 </h3>
-                <p className="text-xs text-palm-500">{deletingCustomer.name} ({deletingCustomer.email})</p>
+                <p className="text-xs text-palm-500 truncate">{deletingCustomer.name} ({deletingCustomer.email})</p>
               </div>
             </div>
 
@@ -2492,11 +2661,11 @@ export function AdminDashboard({
               Are you sure you want to permanently delete customer account <strong>{deletingCustomer.name}</strong> ({deletingCustomer.phone})? This will revoke their account access.
             </p>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingCustomer(null)}
-                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+                className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
               >
                 Cancel
               </button>
@@ -2508,7 +2677,7 @@ export function AdminDashboard({
                   setDeletingCustomer(null);
                   showToast(`Customer "${name}" removed successfully!`);
                 }}
-                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer"
+                className="rounded-full bg-coral-600 hover:bg-coral-700 text-white px-6 py-2.5 text-xs font-bold shadow-soft transition active:scale-95 cursor-pointer text-center"
               >
                 Yes, Delete Customer
               </button>
@@ -2593,21 +2762,24 @@ function BannerSlideEditor({
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleDeviceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          onChange({ ...slide, image: event.target.result as string });
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    try {
+      const optimized = await readAndOptimizeImage(file, {
+        maxWidth: 1600,
+        maxHeight: 1200,
+        quality: 0.84,
+      });
+      onChange({ ...slide, image: optimized });
+    } catch {
+      // Fallback ignored cleanly if image cannot be read
     }
+    e.target.value = '';
   };
 
   return (
-    <div className="rounded-3xl border border-palm-200/80 bg-white p-6 shadow-card space-y-4 hover:border-palm-300 transition">
+    <div className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4 hover:border-palm-300 transition">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
         <div className="flex items-center gap-2.5">
           <span className="chip bg-palm-800 text-cream-50 font-bold text-xs px-2.5 py-1">
@@ -2706,14 +2878,14 @@ function BannerSlideEditor({
               type="url"
               value={slide.image}
               onChange={(e) => onChange({ ...slide, image: e.target.value })}
-              className="checkout-input py-2 text-xs"
+              className="checkout-input py-2 text-base sm:text-xs"
               placeholder="https://..."
             />
           </div>
         </div>
 
         <div className="space-y-3 md:col-span-2">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-palm-700 block mb-1">Badge / Eyebrow</label>
               <input
@@ -2721,7 +2893,7 @@ function BannerSlideEditor({
                 value={slide.eyebrow}
                 onChange={(e) => onChange({ ...slide, eyebrow: e.target.value })}
                 placeholder="e.g. Bundle Deal, Fresh Squeeze"
-                className="checkout-input py-2 text-xs"
+                className="checkout-input py-2 text-base sm:text-xs"
               />
             </div>
             <div>
@@ -2731,7 +2903,7 @@ function BannerSlideEditor({
                 value={slide.price}
                 onChange={(e) => onChange({ ...slide, price: e.target.value })}
                 placeholder="e.g. From Rs. 1,200"
-                className="checkout-input py-2 text-xs font-bold"
+                className="checkout-input py-2 text-base sm:text-xs font-bold"
               />
             </div>
           </div>
@@ -2743,7 +2915,7 @@ function BannerSlideEditor({
               value={slide.title}
               onChange={(e) => onChange({ ...slide, title: e.target.value })}
               placeholder="e.g. Coconut Water 6-Pack"
-              className="checkout-input py-2 text-xs font-bold"
+              className="checkout-input py-2 text-base sm:text-xs font-bold"
             />
           </div>
 
@@ -2754,11 +2926,11 @@ function BannerSlideEditor({
               value={slide.subtitle}
               onChange={(e) => onChange({ ...slide, subtitle: e.target.value })}
               placeholder="e.g. Six chilled bottles of pure coconut water delivered across Pakistan."
-              className="checkout-input py-2 text-xs"
+              className="checkout-input py-2 text-base sm:text-xs"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-palm-700 block mb-1">CTA Button Text</label>
               <input
@@ -2766,7 +2938,7 @@ function BannerSlideEditor({
                 value={slide.cta}
                 onChange={(e) => onChange({ ...slide, cta: e.target.value })}
                 placeholder="e.g. Order Bundle Now"
-                className="checkout-input py-2 text-xs font-bold"
+                className="checkout-input py-2 text-base sm:text-xs font-bold"
               />
             </div>
             <div>
@@ -2774,7 +2946,7 @@ function BannerSlideEditor({
               <select
                 value={slide.align || 'right'}
                 onChange={(e) => onChange({ ...slide, align: e.target.value as HeroSlide['align'] })}
-                className="checkout-input py-2 text-xs cursor-pointer"
+                className="checkout-input py-2 text-base sm:text-xs cursor-pointer"
               >
                 <option value="right">Right Side</option>
                 <option value="left">Left Side</option>
@@ -2845,16 +3017,16 @@ function SidebarItem({
 // Metric Card
 function NaturaMetricCard({ label, value, badge }: { label: string; value: string; badge?: string }) {
   return (
-    <div className="relative rounded-3xl border border-palm-200/80 bg-white p-5 shadow-card hover:shadow-lift transition-all duration-300">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-bold uppercase tracking-wider text-palm-500">{label}</span>
+    <div className="relative rounded-3xl border border-palm-200/80 bg-white p-3.5 sm:p-5 shadow-card hover:shadow-lift transition-all duration-300">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-palm-500">{label}</span>
         {badge && (
-          <span className="chip bg-palm-50 text-palm-700 text-[10px] py-0.5 font-bold border border-palm-200">
+          <span className="hidden min-[400px]:inline-flex chip bg-palm-50 text-palm-700 text-[10px] py-0.5 font-bold border border-palm-200">
             {badge}
           </span>
         )}
       </div>
-      <div className="mt-2.5 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-palm-900">
+      <div className="mt-2 font-display text-lg sm:text-3xl font-extrabold tracking-tight text-palm-900 break-words">
         {value}
       </div>
     </div>
@@ -2876,13 +3048,13 @@ function NaturaActionCard({
   return (
     <div
       onClick={onClick}
-      className="group cursor-pointer rounded-3xl border border-palm-200/80 bg-white p-5 shadow-card hover:border-coral-400 hover:shadow-lift transition-all duration-300"
+      className="group cursor-pointer rounded-3xl border border-palm-200/80 bg-white p-3.5 sm:p-5 shadow-card hover:border-coral-400 hover:shadow-lift transition-all duration-300"
     >
-      <span className="text-xs font-bold uppercase tracking-wider text-palm-500">{title}</span>
-      <div className="mt-2 font-display text-2xl font-extrabold text-coral-600">
+      <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-palm-500">{title}</span>
+      <div className="mt-1.5 sm:mt-2 font-display text-lg sm:text-2xl font-extrabold text-coral-600">
         {highlight}
       </div>
-      <div className="mt-3 flex items-center gap-1 text-[11px] font-bold text-palm-800 group-hover:text-coral-600 transition">
+      <div className="mt-2.5 sm:mt-3 flex items-center gap-1 text-[11px] font-bold text-palm-800 group-hover:text-coral-600 transition">
         <span>{actionText}</span>
       </div>
     </div>
@@ -2928,18 +3100,21 @@ function ProductEditorModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const handleDeviceImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDeviceImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setImage(event.target.result as string);
-          setFormError(null);
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    try {
+      const optimized = await readAndOptimizeImage(file, {
+        maxWidth: 1400,
+        maxHeight: 1400,
+        quality: 0.84,
+      });
+      setImage(optimized);
+      setFormError(null);
+    } catch {
+      setFormError('Could not read the selected image file. Please try another.');
     }
+    e.target.value = '';
   };
 
   const handleAddBenefit = () => {
@@ -3004,26 +3179,27 @@ function ProductEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-6 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative flex flex-col h-full max-h-[92vh] w-full max-w-4xl bg-cream-50 rounded-4xl shadow-lift overflow-hidden border border-palm-200">
-        <div className="flex items-center justify-between border-b border-palm-200 px-6 py-4 bg-white">
-          <div>
-            <h2 className="font-display text-lg font-extrabold text-palm-900">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-6 bg-palm-950/60 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="relative flex flex-col h-full max-h-[92dvh] w-full max-w-4xl bg-cream-50 rounded-3xl sm:rounded-4xl shadow-lift overflow-hidden border border-palm-200">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-palm-200 px-4 sm:px-6 py-3.5 sm:py-4 bg-white">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-lg font-extrabold text-palm-900 truncate">
               {isEdit ? `Edit Product: ${product?.name}` : 'Add New Product'}
             </h2>
-            <p className="text-xs text-palm-500">
+            <p className="text-xs text-palm-500 line-clamp-1">
               Set category, city visibility, picture, size specs, description, benefits, and FAQs
             </p>
           </div>
           <button
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 transition cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 transition cursor-pointer"
+            aria-label="Close product editor"
           >
             <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto touch-scroll p-4 sm:p-6 space-y-5 sm:space-y-6 pb-safe no-scrollbar">
           {formError && (
             <div className="rounded-2xl bg-coral-50 border border-coral-200 p-3 text-xs font-bold text-coral-700 animate-fadeIn flex items-center gap-2">
               <AlertCircle size={16} className="text-coral-600 shrink-0" />
@@ -3031,7 +3207,7 @@ function ProductEditorModal({
             </div>
           )}
 
-          <div className="rounded-3xl border border-palm-200 bg-white p-5 space-y-4 shadow-soft">
+          <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
               1. Basic Information & Pricing
             </h3>
@@ -3044,7 +3220,7 @@ function ProductEditorModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Tender Young Coconuts"
-                  className="checkout-input py-2.5 text-xs"
+                  className="checkout-input py-2.5 text-base sm:text-xs"
                 />
               </div>
 
@@ -3053,7 +3229,7 @@ function ProductEditorModal({
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className="checkout-input py-2.5 text-xs font-bold cursor-pointer"
+                  className="checkout-input py-2.5 text-base sm:text-xs font-bold cursor-pointer"
                 >
                   {(!categoryId || categoryId === 'no-category' || !categories.some((cat) => cat.id === categoryId)) && (
                     <option value={categoryId || 'no-category'} disabled>
@@ -3075,7 +3251,7 @@ function ProductEditorModal({
                   required
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
-                  className="checkout-input py-2.5 text-xs font-bold"
+                  className="checkout-input py-2.5 text-base sm:text-xs font-bold"
                 />
               </div>
 
@@ -3086,7 +3262,7 @@ function ProductEditorModal({
                   value={originalPrice}
                   onChange={(e) => setOriginalPrice(e.target.value)}
                   placeholder="e.g. 1500"
-                  className="checkout-input py-2.5 text-xs"
+                  className="checkout-input py-2.5 text-base sm:text-xs"
                 />
               </div>
 
@@ -3097,7 +3273,7 @@ function ProductEditorModal({
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
                   placeholder="e.g. pack of 6 or 500ml bottle"
-                  className="checkout-input py-2.5 text-xs"
+                  className="checkout-input py-2.5 text-base sm:text-xs"
                 />
               </div>
 
@@ -3108,14 +3284,14 @@ function ProductEditorModal({
                   value={badge}
                   onChange={(e) => setBadge(e.target.value)}
                   placeholder="e.g. Nationwide, Bestseller"
-                  className="checkout-input py-2.5 text-xs"
+                  className="checkout-input py-2.5 text-base sm:text-xs"
                 />
               </div>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-palm-200 bg-white p-5 space-y-4 shadow-soft">
-            <div className="flex items-center justify-between">
+          <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
                 2. City Visibility & Availability
               </h3>
@@ -3209,7 +3385,7 @@ function ProductEditorModal({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-palm-200 bg-white p-5 space-y-4 shadow-soft">
+          <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
               3. Picture & Size Specification
             </h3>
@@ -3263,7 +3439,7 @@ function ProductEditorModal({
                     value={image.startsWith('data:') ? '' : image}
                     onChange={(e) => setImage(e.target.value)}
                     placeholder={image.startsWith('data:') ? 'Image uploaded from device (ready)' : 'https://...'}
-                    className="checkout-input py-2 text-xs"
+                    className="checkout-input py-2 text-base sm:text-xs"
                   />
                 </div>
 
@@ -3296,7 +3472,7 @@ function ProductEditorModal({
                     value={size}
                     onChange={(e) => setSize(e.target.value)}
                     placeholder="e.g. Pack of 6 (Approx 2L Water) or 500ml Bottle"
-                    className="checkout-input py-2.5 text-xs"
+                    className="checkout-input py-2.5 text-base sm:text-xs"
                   />
                   <p className="mt-1 text-[11px] text-palm-500">
                     Displayed prominently on the product card and modal (e.g. 500ml, 1 Litre, Pack of 6).
@@ -3306,7 +3482,7 @@ function ProductEditorModal({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-palm-200 bg-white p-5 space-y-4 shadow-soft">
+          <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
               4. Description & How to Use
             </h3>
@@ -3318,7 +3494,7 @@ function ProductEditorModal({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Write rich details about coconut sourcing, sweetness, taste, and freshness..."
-                className="checkout-input py-2.5 text-xs"
+                className="checkout-input py-2.5 text-base sm:text-xs"
               />
             </div>
 
@@ -3329,12 +3505,12 @@ function ProductEditorModal({
                 value={howToUse}
                 onChange={(e) => setHowToUse(e.target.value)}
                 placeholder="e.g. Chill in fridge for 2 hours, cut top crown with knife, drink chilled..."
-                className="checkout-input py-2.5 text-xs"
+                className="checkout-input py-2.5 text-base sm:text-xs"
               />
             </div>
           </div>
 
-          <div className="rounded-3xl border border-palm-200 bg-white p-5 space-y-3 shadow-soft">
+          <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-3 shadow-soft">
             <div className="flex items-center gap-2">
               <Sparkles size={16} className="text-coral-500" />
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
@@ -3356,12 +3532,12 @@ function ProductEditorModal({
                         updated[bIdx] = e.target.value;
                         setBenefits(updated);
                       }}
-                      className="flex-1 bg-transparent text-xs font-medium text-palm-900 outline-none"
+                      className="flex-1 min-w-0 bg-transparent text-base sm:text-xs font-medium text-palm-900 outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveBenefit(bIdx)}
-                      className="text-palm-400 hover:text-coral-600 cursor-pointer"
+                      className="text-palm-400 hover:text-coral-600 cursor-pointer shrink-0 p-1"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -3370,7 +3546,7 @@ function ProductEditorModal({
               </div>
             )}
 
-            <div className="flex items-center gap-2 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
               <input
                 type="text"
                 placeholder="Add another key health benefit..."
@@ -3382,20 +3558,20 @@ function ProductEditorModal({
                     handleAddBenefit();
                   }
                 }}
-                className="checkout-input py-2 text-xs flex-1"
+                className="checkout-input py-2 text-base sm:text-xs flex-1"
               />
               <button
                 type="button"
                 onClick={handleAddBenefit}
-                className="btn-ghost py-2 text-xs cursor-pointer"
+                className="btn-ghost py-2.5 sm:py-2 px-4 text-xs cursor-pointer justify-center shrink-0"
               >
                 <Plus size={14} /> Add Benefit
               </button>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-palm-200 bg-white p-5 space-y-4 shadow-soft">
-            <div className="flex items-center justify-between">
+          <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
                   6. Unique FAQs ({faqs.length} configured)
@@ -3405,7 +3581,7 @@ function ProductEditorModal({
               <button
                 type="button"
                 onClick={handleAddFaq}
-                className="btn-ghost py-1.5 px-3 text-xs cursor-pointer"
+                className="btn-ghost py-1.5 px-3 text-xs cursor-pointer shrink-0"
               >
                 <Plus size={14} /> Add FAQ
               </button>
@@ -3432,14 +3608,14 @@ function ProductEditorModal({
                       value={faq.question}
                       onChange={(e) => handleUpdateFaq(fIdx, 'question', e.target.value)}
                       placeholder="Question?"
-                      className="checkout-input py-2 text-xs font-bold"
+                      className="checkout-input py-2 text-base sm:text-xs font-bold"
                     />
                     <textarea
                       rows={2}
                       value={faq.answer}
                       onChange={(e) => handleUpdateFaq(fIdx, 'answer', e.target.value)}
                       placeholder="Detailed answer..."
-                      className="checkout-input py-2 text-xs"
+                      className="checkout-input py-2 text-base sm:text-xs"
                     />
                   </div>
                 ))}
@@ -3447,11 +3623,11 @@ function ProductEditorModal({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3">
-            <button type="button" onClick={onClose} className="btn-ghost py-3 px-6 text-xs cursor-pointer">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-3 pb-safe">
+            <button type="button" onClick={onClose} className="btn-ghost py-3 px-6 text-xs cursor-pointer justify-center">
               Cancel
             </button>
-            <button type="submit" disabled={saving} className="btn-primary py-3 px-8 text-xs font-bold shadow-soft cursor-pointer">
+            <button type="submit" disabled={saving} className="btn-primary py-3 px-8 text-xs font-bold shadow-soft cursor-pointer justify-center">
               {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Product'}
             </button>
           </div>
@@ -3514,20 +3690,21 @@ function CategoryEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-5">
-        <div className="flex items-center justify-between border-b border-palm-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-palm-600 text-white">
+    <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-4 bg-palm-950/60 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto touch-scroll no-scrollbar rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4 sm:space-y-5">
+        <div className="flex items-center justify-between gap-2 border-b border-palm-100 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-palm-600 text-white">
               <FolderTree size={18} />
             </span>
-            <h3 className="font-display text-base font-extrabold text-palm-900">
+            <h3 className="font-display text-base font-extrabold text-palm-900 truncate">
               {isEdit ? `Edit Category: ${category?.name}` : 'Add New Category'}
             </h3>
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            aria-label="Close category editor"
           >
             <X size={16} />
           </button>
@@ -3548,7 +3725,7 @@ function CategoryEditorModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Organic Coconut Snacks"
-              className="checkout-input py-2.5 text-xs font-bold"
+              className="checkout-input py-2.5 text-base sm:text-xs font-bold"
             />
           </div>
 
@@ -3559,13 +3736,13 @@ function CategoryEditorModal({
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
               placeholder="e.g. Sourced pure, delivered fresh across Pakistan"
-              className="checkout-input py-2.5 text-xs"
+              className="checkout-input py-2.5 text-base sm:text-xs"
             />
           </div>
 
           <div>
             <label className="font-bold text-palm-700 block mb-1">Delivery Scope</label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setNationwide(true)}
@@ -3612,42 +3789,42 @@ function CategoryEditorModal({
             </div>
 
             {/* Mode Switcher Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 bg-palm-100/70 rounded-2xl text-[11px] font-extrabold">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-palm-100/70 rounded-2xl text-[10px] sm:text-[11px] font-extrabold">
               <button
                 type="button"
                 onClick={() => setIconTab('preset')}
                 className={cn(
-                  'py-1.5 px-2 rounded-xl transition text-center cursor-pointer',
+                  'py-1.5 px-1.5 sm:px-2 rounded-xl transition text-center cursor-pointer',
                   iconTab === 'preset'
                     ? 'bg-white text-palm-900 shadow-xs'
                     : 'text-palm-600 hover:text-palm-900'
                 )}
               >
-                1. Preset Icons ({CATEGORY_ICON_OPTIONS.length})
+                Presets ({CATEGORY_ICON_OPTIONS.length})
               </button>
               <button
                 type="button"
                 onClick={() => setIconTab('emoji')}
                 className={cn(
-                  'py-1.5 px-2 rounded-xl transition text-center cursor-pointer',
+                  'py-1.5 px-1.5 sm:px-2 rounded-xl transition text-center cursor-pointer',
                   iconTab === 'emoji'
                     ? 'bg-white text-palm-900 shadow-xs'
                     : 'text-palm-600 hover:text-palm-900'
                 )}
               >
-                2. Custom Emoji (🥥 🌴)
+                Emoji (🥥)
               </button>
               <button
                 type="button"
                 onClick={() => setIconTab('image')}
                 className={cn(
-                  'py-1.5 px-2 rounded-xl transition text-center cursor-pointer',
+                  'py-1.5 px-1.5 sm:px-2 rounded-xl transition text-center cursor-pointer',
                   iconTab === 'image'
                     ? 'bg-white text-palm-900 shadow-xs'
                     : 'text-palm-600 hover:text-palm-900'
                 )}
               >
-                3. Upload / Image
+                Upload / Image
               </button>
             </div>
 
@@ -3701,7 +3878,7 @@ function CategoryEditorModal({
                         }
                       }}
                       placeholder="e.g. 🥥, 🥤, 🌴, 🍹, 🍯, 🍦..."
-                      className="checkout-input py-2 text-sm font-bold flex-1"
+                      className="checkout-input py-2 text-base sm:text-sm font-bold flex-1"
                     />
                     {customEmojiInput && (
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-palm-200 text-xl shadow-xs">
@@ -3715,7 +3892,7 @@ function CategoryEditorModal({
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-palm-500 block mb-1.5">
                     Popular Quick-Pick Emojis:
                   </span>
-                  <div className="grid grid-cols-8 gap-1.5">
+                  <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
                     {POPULAR_CATEGORY_EMOJIS.map((em) => (
                       <button
                         key={em}
@@ -3748,18 +3925,21 @@ function CategoryEditorModal({
                   ref={fileInputRef}
                   accept="image/*"
                   className="hidden"
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        if (typeof reader.result === 'string') {
-                          setEmoji(reader.result);
-                          setImageUrlInput(reader.result);
-                        }
-                      };
-                      reader.readAsDataURL(file);
+                    if (!file) return;
+                    try {
+                      const optimized = await readAndOptimizeImage(file, {
+                        maxWidth: 512,
+                        maxHeight: 512,
+                        quality: 0.88,
+                      });
+                      setEmoji(optimized);
+                      setImageUrlInput(optimized);
+                    } catch {
+                      setError('Could not read the selected icon file.');
                     }
+                    e.target.value = '';
                   }}
                 />
 
@@ -3802,7 +3982,7 @@ function CategoryEditorModal({
                       }
                     }}
                     placeholder="https://example.com/icon.png"
-                    className="checkout-input py-2 text-xs"
+                    className="checkout-input py-2 text-base sm:text-xs"
                   />
                 </div>
               </div>
@@ -3837,18 +4017,18 @@ function CategoryEditorModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-palm-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 pb-safe border-t border-palm-100">
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+              className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft cursor-pointer"
+              className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft cursor-pointer justify-center"
             >
               {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Category'}
             </button>
@@ -3872,8 +4052,12 @@ function OrderEditorModal({
   const [stage, setStage] = useState<OrderStage>(order.stage || 'placed');
   const [phone, setPhone] = useState(order.phone || '');
   const [address, setAddress] = useState(order.address || '');
-  const [paymentMethod, setPaymentMethod] = useState(order.paymentMethod || 'Cash on Delivery (COD)');
-  const [paymentStatus, setPaymentStatus] = useState(order.paymentStatus || 'Pending on Delivery');
+  const [paymentMethod, setPaymentMethod] = useState(
+    order.paymentMethod || 'COD - Next-Day Delivery'
+  );
+  const [paymentStatus, setPaymentStatus] = useState(
+    order.paymentStatus || 'Pending on Delivery (COD)'
+  );
   const [notes, setNotes] = useState(order.notes || '');
   const [saving, setSaving] = useState(false);
 
@@ -3892,15 +4076,15 @@ function OrderEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-5">
-        <div className="flex items-center justify-between border-b border-palm-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-palm-600 text-white">
+    <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-4 bg-palm-950/60 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto touch-scroll no-scrollbar rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4 sm:space-y-5">
+        <div className="flex items-center justify-between gap-2 border-b border-palm-100 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-palm-600 text-white">
               <ShoppingBag size={18} />
             </span>
-            <div>
-              <h3 className="font-display text-base font-extrabold text-palm-900">
+            <div className="min-w-0">
+              <h3 className="font-display text-base font-extrabold text-palm-900 truncate">
                 Edit Order: {order.ref}
               </h3>
               <p className="text-[11px] text-palm-500">Placed on {order.placedAt}</p>
@@ -3908,7 +4092,8 @@ function OrderEditorModal({
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            aria-label="Close order editor"
           >
             <X size={16} />
           </button>
@@ -3920,7 +4105,7 @@ function OrderEditorModal({
             <select
               value={stage}
               onChange={(e) => setStage(e.target.value as OrderStage)}
-              className="checkout-input py-2.5 text-xs font-bold cursor-pointer"
+              className="checkout-input py-2.5 text-base sm:text-xs font-bold cursor-pointer"
             >
               <option value="placed">1. Placed (Order Confirmed)</option>
               <option value="prep">2. In Preparation (Kitchen Scrapes Malai & Bottles)</option>
@@ -3932,14 +4117,14 @@ function OrderEditorModal({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="font-bold text-palm-700 block mb-1">Customer Mobile</label>
               <input
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="checkout-input py-2 text-xs font-bold"
+                className="checkout-input py-2 text-base sm:text-xs font-bold"
               />
             </div>
             <div>
@@ -3947,21 +4132,25 @@ function OrderEditorModal({
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="checkout-input py-2 text-xs font-bold cursor-pointer"
+                className="checkout-input py-2 text-base sm:text-xs font-bold cursor-pointer"
               >
+                <option value="Same-Day Delivery - Via Bykea">Same-Day Delivery - Via Bykea</option>
+                <option value="COD - Next-Day Delivery">COD - Next-Day Delivery</option>
                 <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
                 <option value="Direct Bank Transfer">Direct Bank Transfer</option>
                 <option value="JazzCash / EasyPaisa">JazzCash / EasyPaisa</option>
               </select>
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="font-bold text-palm-700 block mb-1">Payment Status</label>
               <select
                 value={paymentStatus}
                 onChange={(e) => setPaymentStatus(e.target.value)}
-                className="checkout-input py-2 text-xs font-bold cursor-pointer"
+                className="checkout-input py-2 text-base sm:text-xs font-bold cursor-pointer"
               >
-                <option value="Pending on Delivery">Pending on Delivery (COD)</option>
+                <option value="Advance Payment Needed">Advance Payment Needed (Bykea)</option>
+                <option value="Advance Payment Received">Advance Payment Received</option>
+                <option value="Pending on Delivery (COD)">Pending on Delivery (COD)</option>
                 <option value="Paid in Cash">Paid in Cash</option>
                 <option value="Bank / JazzCash Transferred">Bank / JazzCash Transferred</option>
               </select>
@@ -3974,7 +4163,7 @@ function OrderEditorModal({
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="checkout-input py-2 text-xs"
+              className="checkout-input py-2 text-base sm:text-xs"
             />
           </div>
 
@@ -3985,22 +4174,22 @@ function OrderEditorModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Customer requested extra cold bottles or morning dispatch..."
-              className="checkout-input py-2 text-xs"
+              className="checkout-input py-2 text-base sm:text-xs"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-palm-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 pb-safe border-t border-palm-100">
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+              className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft cursor-pointer"
+              className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft cursor-pointer justify-center"
             >
               {saving ? 'Updating...' : 'Save Order Changes'}
             </button>
@@ -4076,18 +4265,18 @@ function CustomerEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar">
-        <div className="flex items-center justify-between border-b border-palm-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-palm-100 text-palm-700">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-4 bg-palm-950/60 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="w-full max-w-lg rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4 max-h-[92dvh] overflow-y-auto touch-scroll no-scrollbar">
+        <div className="flex items-center justify-between gap-2 border-b border-palm-100 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-palm-100 text-palm-700">
               {isEditing ? <Edit2 size={18} /> : <UserPlus size={18} />}
             </span>
-            <div>
-              <h3 className="font-display text-base font-extrabold text-palm-900">
+            <div className="min-w-0">
+              <h3 className="font-display text-base font-extrabold text-palm-900 truncate">
                 {isEditing ? 'Edit Customer Profile' : 'Add New Customer'}
               </h3>
-              <p className="text-[11px] text-palm-500">
+              <p className="text-[11px] text-palm-500 truncate">
                 {isEditing
                   ? `Update info and credentials for ${customer.name}`
                   : 'Register a new store customer directly from admin portal'}
@@ -4096,7 +4285,8 @@ function CustomerEditorModal({
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            aria-label="Close customer editor"
           >
             <X size={16} />
           </button>
@@ -4118,7 +4308,7 @@ function CustomerEditorModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Bilal Ahmed"
-              className="checkout-input py-2 text-xs font-medium"
+              className="checkout-input py-2 text-base sm:text-xs font-medium"
             />
           </div>
 
@@ -4131,7 +4321,7 @@ function CustomerEditorModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="e.g. bilal@gmail.com"
-                className="checkout-input py-2 text-xs"
+                className="checkout-input py-2 text-base sm:text-xs"
               />
             </div>
             <div>
@@ -4142,7 +4332,7 @@ function CustomerEditorModal({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="e.g. 0300-1234567"
-                className="checkout-input py-2 text-xs font-bold"
+                className="checkout-input py-2 text-base sm:text-xs font-bold"
               />
             </div>
           </div>
@@ -4158,12 +4348,12 @@ function CustomerEditorModal({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={isEditing ? '••••••••' : '123456 (default)'}
-                  className="checkout-input py-2 pr-9 text-xs"
+                  className="checkout-input py-2 pr-9 text-base sm:text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-2.5 text-palm-400 hover:text-palm-700 cursor-pointer"
+                  className="absolute right-2.5 top-3 sm:top-2.5 text-palm-400 hover:text-palm-700 cursor-pointer"
                 >
                   <Lock size={13} />
                 </button>
@@ -4178,7 +4368,7 @@ function CustomerEditorModal({
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="checkout-input py-2 text-xs font-bold cursor-pointer"
+                className="checkout-input py-2 text-base sm:text-xs font-bold cursor-pointer"
               >
                 {CITIES.map((c) => (
                   <option key={c.id} value={c.name}>
@@ -4196,13 +4386,13 @@ function CustomerEditorModal({
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="e.g. House 42, Block 5, Clifton, Karachi"
-              className="checkout-input py-2 text-xs"
+              className="checkout-input py-2 text-base sm:text-xs"
             />
           </div>
 
           <div>
             <label className="font-bold text-palm-700 block mb-1.5">Account Status</label>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col min-[400px]:flex-row items-start min-[400px]:items-center gap-2.5 sm:gap-4">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
@@ -4236,22 +4426,22 @@ function CustomerEditorModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. VIP regular customer, prefers fresh malai coconuts on Sundays..."
-              className="checkout-input py-2 text-xs"
+              className="checkout-input py-2 text-base sm:text-xs"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-palm-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 pb-safe border-t border-palm-100">
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer"
+              className="btn-ghost py-2.5 px-5 text-xs font-bold cursor-pointer justify-center"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft cursor-pointer"
+              className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft cursor-pointer justify-center"
             >
               {saving ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Customer'}
             </button>
@@ -4277,17 +4467,17 @@ function CustomerOrdersModal({
   onViewSlip: (order: OrderDetails) => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[125] flex items-center justify-center p-4 bg-palm-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-lift border border-palm-200 space-y-4 max-h-[88vh] flex flex-col">
+    <div className="fixed inset-0 z-[125] flex items-center justify-center p-2.5 sm:p-4 bg-palm-950/60 backdrop-blur-sm overscroll-contain animate-fadeIn">
+      <div className="w-full max-w-2xl rounded-3xl bg-white p-4 sm:p-6 shadow-lift border border-palm-200 space-y-4 max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-palm-100 pb-3">
-          <div className="flex items-center gap-3">
+        <div className="shrink-0 flex items-start sm:items-center justify-between gap-2 border-b border-palm-100 pb-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-palm-100 text-palm-800 font-display font-extrabold text-base shadow-soft">
               {customer.name.slice(0, 2).toUpperCase()}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-display text-lg font-extrabold text-palm-900">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-base sm:text-lg font-extrabold text-palm-900 truncate">
                   {customer.name}
                 </h3>
                 <span
@@ -4301,21 +4491,22 @@ function CustomerOrdersModal({
                   {customer.status === 'active' ? 'Active' : 'Blocked'}
                 </span>
               </div>
-              <p className="text-xs text-palm-500">
+              <p className="text-xs text-palm-500 break-words">
                 {customer.phone} · {customer.email} · {customer.city}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-palm-100 text-palm-700 hover:bg-palm-200 cursor-pointer"
+            aria-label="Close customer orders"
           >
             <X size={16} />
           </button>
         </div>
 
         {/* Orders summary bar */}
-        <div className="flex items-center justify-between bg-cream-50 rounded-2xl p-3 border border-palm-100 text-xs">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-cream-50 rounded-2xl p-3 border border-palm-100 text-xs">
           <div>
             <span className="text-palm-500 font-medium">Total Orders: </span>
             <strong className="text-palm-900 font-bold">{orders.length}</strong>
@@ -4329,7 +4520,7 @@ function CustomerOrdersModal({
         </div>
 
         {/* Orders list */}
-        <div className="flex-1 overflow-y-auto space-y-3 no-scrollbar pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll space-y-3 no-scrollbar pr-1">
           {orders.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-palm-200 p-8 text-center text-palm-500 text-xs">
               <ShoppingBag size={32} className="mx-auto text-palm-300 mb-2" />
@@ -4342,10 +4533,10 @@ function CustomerOrdersModal({
             orders.map((o) => (
               <div
                 key={o.ref}
-                className="rounded-2xl border border-palm-200 bg-white p-4 shadow-soft space-y-2.5 hover:border-palm-300 transition text-xs"
+                className="rounded-2xl border border-palm-200 bg-white p-3.5 sm:p-4 shadow-soft space-y-2.5 hover:border-palm-300 transition text-xs"
               >
-                <div className="flex items-center justify-between border-b border-palm-100 pb-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-palm-100 pb-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="chip bg-palm-100 font-mono text-[11px] font-bold text-palm-900">
                       {o.ref}
                     </span>
