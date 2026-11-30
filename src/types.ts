@@ -180,6 +180,7 @@ export interface StoreSettings {
   about: string;
   address: string;
   freeShippingThreshold: number;
+  paymentMethods?: PaymentMethodSetting[];
   // Tracking & Pixels
   googleAnalyticsId?: string;
   googleTagManagerId?: string;
@@ -188,4 +189,19 @@ export interface StoreSettings {
   tiktokPixelId?: string;
   customHeadScript?: string;
   trackingEnabled?: boolean;
+}
+
+export interface PaymentMethodSetting {
+  id: string;
+  title: string;
+  label: string;
+  details: string[];
+  deliveryFee: number | null;
+  paymentStatus: string;
+  orderMethod?: string;
+  orderMethodKarachi?: string;
+  orderMethodNationwide?: string;
+  etaKarachi?: string;
+  etaNationwide?: string;
+  enabled: boolean;
 }

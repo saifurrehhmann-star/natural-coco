@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { X, ArrowLeft, MapPin, Phone, CreditCard, Banknote, Check, Store, Truck, Zap } from 'lucide-react';
-import type { CartItem, LocationState, OrderDetails, Customer } from '@/types';
+import { X, ArrowLeft, MapPin, Phone, Banknote, Check, Store, Truck, Zap, Landmark } from 'lucide-react';
+import type { CartItem, LocationState, OrderDetails, Customer, StoreSettings } from '@/types';
+import { DEFAULT_PAYMENT_METHODS } from '@/paymentMethods';
 import {
   cartTotal,
   activeCityName,
@@ -17,14 +18,15 @@ interface Props {
   items: CartItem[];
   location: LocationState;
   customerUser?: Customer | null;
+  settings?: StoreSettings;
   onPlaceOrder: (order: OrderDetails) => void;
 }
 
-export function Checkout({ open, onClose, onBack, items, location, customerUser, onPlaceOrder }: Props) {
+export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, onPlaceOrder }: Props) {
   const [address, setAddress] = useState(customerUser?.address || '');
   const [name, setName] = useState(customerUser?.name || '');
   const [phone, setPhone] = useState(customerUser?.phone || location.phone || '');
-  const [payment, setPayment] = useState<'bykea' | 'cod' | 'online'>('cod');
+  const [payment, setPayment] = useState('cod');
   const [error, setError] = useState<string | null>(null);
 
   // Auto-fill customer details whenever modal opens or customerUser changes
@@ -36,17 +38,20 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
     }
   }, [open, customerUser]);
 
+  const methods = settings?.paymentMethods || DEFAULT_PAYMENT_METHODS;
+  const enabledMethods = methods.filter(method => method.enabled);
+  const selectedMethod = enabledMethods.find(method => method.id === payment) || enabledMethods[0];
+  useEffect(() => {
+    if (enabledMethods.length && !enabledMethods.some(method => method.id === payment)) setPayment(enabledMethods[0].id);
+  }, [settings?.paymentMethods, payment]);
+
   if (!open) return null;
 
   const subtotal = cartTotal(items);
   const isPickup = location.mode === 'pickup';
   const isKarachi = location.mode === 'pickup' || location.coverage === 'karachi' || location.cityId === 'karachi';
-  const isBykea = payment === 'bykea';
-  const codLabel = isKarachi ? 'COD (Karachi) - Next-Day Delivery' : 'COD (Nationwide) - 4 to 5 Days';
-  const codPoints = isKarachi
-    ? ['Delivery Charges Rs 200', 'Next-Day Delivery in Karachi']
-    : ['Delivery Charges Rs 200', 'Nationwide Delivery in 4 to 5 Days'];
-  const deliveryFee = isPickup ? 0 : isBykea ? 0 : 200;
+  const deliveryFee = isPickup ? 0 : selectedMethod?.deliveryFee ?? 0;
+  const feeCommunicated = !isPickup && selectedMethod?.deliveryFee === null;
   const tax = Math.round(subtotal * 0.05);
   const total = subtotal + deliveryFee + tax;
 
@@ -71,21 +76,17 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
       tax,
       deliveryFee,
       total,
-      paymentMethod: isBykea
-        ? 'Same-Day Delivery - Via Bykea (Advance Payment)'
-        : codLabel,
-      paymentStatus: isBykea
-        ? 'Advance Payment Needed'
-        : 'Pending on Delivery (COD)',
+      paymentMethod: isKarachi
+        ? selectedMethod?.orderMethodKarachi || selectedMethod?.orderMethod || selectedMethod?.title || 'Payment method'
+        : selectedMethod?.orderMethodNationwide || selectedMethod?.orderMethod || selectedMethod?.title || 'Payment method',
+      paymentStatus: selectedMethod?.paymentStatus || 'Pending',
       placedAt: new Date().toLocaleString('en-PK', {
         dateStyle: 'medium',
         timeStyle: 'short',
       }),
       eta: isPickup
         ? activePickup(location)?.readyIn ?? '20–30 min'
-        : isBykea
-          ? 'Same-Day (Via Bykea)'
-          : isKarachi ? 'Next-Day Delivery' : '4 to 5 Days',
+        : (isKarachi ? selectedMethod?.etaKarachi : selectedMethod?.etaNationwide) || '',
     };
     onPlaceOrder(order);
   };
@@ -123,7 +124,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
             ) : (
               <span className="min-w-0">
                 Delivery to <span className="text-palm-900">{activeCityName(location)}</span>{location.deliveryArea && <span className="text-palm-900"> · {location.deliveryArea}</span>} ·{' '}
-                {isBykea ? 'Same-Day Via Bykea' : 'Next-Day Delivery'}
+                {(isKarachi ? selectedMethod?.etaKarachi : selectedMethod?.etaNationwide) || ''}
               </span>
             )}
           </div>
@@ -206,34 +207,17 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
             Payment &amp; Delivery Method
           </h3>
           <div className="mt-3 space-y-2.5">
-            <PaymentOption
-              active={payment === 'bykea'}
-              onClick={() => setPayment('bykea')}
-              icon={<Zap size={20} />}
-              badge="Option 1"
-              label="Same-Day Delivery - Via Bykea"
-              points={[
-                'Delivery Charges will be communicated with Order Confirmation',
-                'Advance Payment will be needed',
-              ]}
-            />
-            <PaymentOption
-              active={payment === 'cod'}
-              onClick={() => setPayment('cod')}
-              icon={<Banknote size={20} />}
-              badge="Option 2"
-              label={codLabel}
-              points={codPoints}
-            />
-            <PaymentOption
-              active={payment === 'online'}
-              onClick={() => setPayment('online')}
-              icon={<CreditCard size={20} />}
-              badge="Option 3"
-              label="Online Payment"
-              points={['Card / mobile wallet — coming soon']}
-              disabled
-            />
+            {enabledMethods.map((method, index) => <PaymentOption
+              key={method.id}
+              active={selectedMethod?.id === method.id}
+              onClick={() => setPayment(method.id)}
+              icon={method.id === 'bykea' ? <Zap size={20} /> : method.id.includes('bank') ? <Landmark size={20} /> : <Banknote size={20} />}
+              badge={method.title || `Option ${index + 1}`}
+              label={method.label}
+              points={method.details}
+            />)}
+            {!enabledMethods.length && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">No payment methods are currently available. Please contact the store.</p>}
+
           </div>
 
           {/* summary */}
@@ -259,19 +243,19 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
                 value={
                   isPickup
                     ? 'Free'
-                    : isBykea
+                    : feeCommunicated
                       ? 'Communicated with Confirmation'
                       : rs(deliveryFee)
                 }
-                highlight={!isPickup && isBykea}
+                highlight={feeCommunicated}
               />
               <div className="mt-2 flex items-center justify-between border-t border-palm-100 pt-2">
                 <span className="font-extrabold text-palm-900">Total</span>
                 <span className="text-lg font-extrabold text-coral-600">{rs(total)}</span>
               </div>
-              {!isPickup && isBykea && (
+              {feeCommunicated && (
                 <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-2.5 py-2 text-[11px] font-semibold text-amber-900">
-                  Advance Payment required · Bykea delivery charges will be communicated with Order Confirmation.
+                  {selectedMethod?.paymentStatus}. Delivery charges will be communicated with Order Confirmation.
                 </p>
               )}
             </div>
@@ -288,7 +272,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               {error}
             </p>
           )}
-          <button type="button" onClick={handlePlace} className="btn-primary w-full py-4">
+          <button type="button" onClick={handlePlace} disabled={!selectedMethod} className="btn-primary w-full py-4 disabled:opacity-50">
             <Check size={18} /> Place Order — {rs(total)}
           </button>
         </div>
@@ -330,7 +314,6 @@ function PaymentOption({
   badge,
   label,
   points,
-  disabled,
 }: {
   active: boolean;
   onClick: () => void;
@@ -338,19 +321,16 @@ function PaymentOption({
   badge: string;
   label: string;
   points: string[];
-  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
       className={cn(
         'flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99]',
         active
           ? 'border-palm-600 bg-palm-50 shadow-soft'
           : 'border-palm-200 bg-white hover:border-palm-300',
-        disabled && 'opacity-60'
       )}
     >
       <span
@@ -368,7 +348,7 @@ function PaymentOption({
         <span className="block text-sm font-extrabold text-palm-900 leading-snug">{label}</span>
         <ul className="mt-1 space-y-0.5 text-xs text-palm-600 list-disc pl-4">
           {points.map((pt) => (
-            <li key={pt} className="leading-snug">{pt}</li>
+            <li key={pt} className="leading-snug break-words">{pt}</li>
           ))}
         </ul>
       </span>

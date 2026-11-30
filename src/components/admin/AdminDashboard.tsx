@@ -45,9 +45,11 @@ import type {
   OrderStage,
   Customer,
   StoreSettings,
+  PaymentMethodSetting,
 } from '@/types';
 import { CITIES, PICKUP_LOCATIONS, BRAND } from '@/data';
 import { rs } from '@/utils/format';
+import { DEFAULT_PAYMENT_METHODS } from '@/paymentMethods';
 import { cn } from '@/utils/cn';
 import {
   CategoryIcon,
@@ -180,6 +182,7 @@ export function AdminDashboard({
   const [storeEmail, setStoreEmail] = useState(settings?.email || BRAND.email);
   const [storeAddress, setStoreAddress] = useState(settings?.address || PICKUP_LOCATIONS[0].address);
   const [freeShippingThreshold, setFreeShippingThreshold] = useState(String(settings?.freeShippingThreshold || '3000'));
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodSetting[]>(settings?.paymentMethods || DEFAULT_PAYMENT_METHODS);
   const [logoInputUrl, setLogoInputUrl] = useState('');
   const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -209,6 +212,7 @@ export function AdminDashboard({
       if (settings.email) setStoreEmail(settings.email);
       if (settings.address) setStoreAddress(settings.address);
       if (settings.freeShippingThreshold) setFreeShippingThreshold(String(settings.freeShippingThreshold));
+      if (settings.paymentMethods) setPaymentMethods(settings.paymentMethods);
       if (settings.googleAnalyticsId !== undefined) setGoogleAnalyticsId(settings.googleAnalyticsId);
       if (settings.googleTagManagerId !== undefined) setGoogleTagManagerId(settings.googleTagManagerId);
       if (settings.googleSiteVerification !== undefined) setGoogleSiteVerification(settings.googleSiteVerification);
@@ -313,6 +317,7 @@ export function AdminDashboard({
       email: storeEmail.trim() || BRAND.email,
       address: storeAddress.trim() || PICKUP_LOCATIONS[0].address,
       freeShippingThreshold: Number(freeShippingThreshold) || 3000,
+      paymentMethods,
       googleAnalyticsId: googleAnalyticsId.trim(),
       googleTagManagerId: googleTagManagerId.trim(),
       googleSiteVerification: googleSiteVerification.trim(),
@@ -492,7 +497,7 @@ export function AdminDashboard({
     });
   }, [customers, customerSearch, customerStatusFilter]);
 
-    const tabContext = { Activity, AdminAnalyticsSettings, AlertCircle, ArrowDown, ArrowUp, BRAND, BannerSlideEditor, CATEGORY_ICON_OPTIONS, CITIES, CategoryEditorModal, CategoryIcon, Check, CheckCircle2, CustomerEditorModal, CustomerOrdersModal, Edit2, ExternalLink, FolderTree, History, ImageIcon, LayoutDashboard, Lock, LogOut, Mail, MapPin, Menu, NaturaActionCard, NaturaMetricCard, OrderEditorModal, OrderReceiptModal, PICKUP_LOCATIONS, POPULAR_CATEGORY_EMOJIS, PRESET_IMAGES, Package, Phone, Plus, ProductEditorModal, Receipt, RefreshCw, Save, Search, Settings, ShoppingBag, SidebarItem, Sliders, Sparkles, Store, Trash2, Upload, UserCheck, UserPlus, UserX, Users, X, activeTab, banners, categories, categorySearch, cn, customHeadScript, customerSearch, customerStatusFilter, customers, deletingCategory, deletingCustomer, deletingOrder, deletingProduct, editingCategory, editingCustomer, editingOrder, editingProduct, filteredCategories, filteredCustomers, filteredProducts, freeShippingThreshold, getCategoryIconMeta, googleAnalyticsId, googleSiteVerification, googleTagManagerId, handleAddNewSlide, handleDeleteSlide, handleLogoFileUpload, handleMoveCategory, handleMoveSlide, handleSaveCategoriesOrder, handleSaveSingleSlide, handleSaveStoreSettings, handleTestTracking, isCreatingCategory, isCreatingCustomer, isCreatingProduct, isCustomImageIcon, isPresetIcon, localBanners, localCategories, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, mobileSidebarOpen, onAddCategory, onAddCustomer, onAddProduct, onClose, onDeleteCategory, onDeleteCustomer, onDeleteOrder, onDeleteProduct, onEditCategory, onEditCustomer, onEditOrder, onEditProduct, onLogout, onRefresh, onSaveSettings, onUpdateBanners, onUpdateCategories, onUpdateOrderStatus, open, orders, productCategoryFilter, productCityFilter, products, readAndOptimizeImage, rs, savingBanners, savingCategories, savingSettings, searchQuery, setActiveTab, setCategorySearch, setCustomHeadScript, setCustomerSearch, setCustomerStatusFilter, setDeletingCategory, setDeletingCustomer, setDeletingOrder, setDeletingProduct, setEditingCategory, setEditingCustomer, setEditingOrder, setEditingProduct, setFreeShippingThreshold, setGoogleAnalyticsId, setGoogleSiteVerification, setGoogleTagManagerId, setIsCreatingCategory, setIsCreatingCustomer, setIsCreatingProduct, setLocalBanners, setLocalCategories, setLogoInputUrl, setLogoUploadError, setMetaPixelId, setMobileSidebarOpen, setProductCategoryFilter, setProductCityFilter, setSavingBanners, setSavingCategories, setSavingSettings, setSearchQuery, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, setTestResult, setTestingTracking, setTiktokPixelId, setToastMessage, setTrackingEnabled, setViewingCustomerOrders, setViewingSlipOrder, settings, showToast, stats, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone, testResult, testingTracking, tiktokPixelId, toastMessage, trackingEnabled, unassignedProducts, useEffect, useMemo, useRef, useState, viewingCustomerOrders, viewingSlipOrder };
+    const tabContext = { Activity, AdminAnalyticsSettings, AlertCircle, ArrowDown, ArrowUp, BRAND, BannerSlideEditor, CATEGORY_ICON_OPTIONS, CITIES, CategoryEditorModal, CategoryIcon, Check, CheckCircle2, CustomerEditorModal, CustomerOrdersModal, Edit2, ExternalLink, FolderTree, History, ImageIcon, LayoutDashboard, Lock, LogOut, Mail, MapPin, Menu, NaturaActionCard, NaturaMetricCard, OrderEditorModal, OrderReceiptModal, PICKUP_LOCATIONS, POPULAR_CATEGORY_EMOJIS, PRESET_IMAGES, Package, Phone, Plus, ProductEditorModal, Receipt, RefreshCw, Save, Search, Settings, ShoppingBag, SidebarItem, Sliders, Sparkles, Store, Trash2, Upload, UserCheck, UserPlus, UserX, Users, X, activeTab, banners, categories, categorySearch, cn, customHeadScript, customerSearch, customerStatusFilter, customers, deletingCategory, deletingCustomer, deletingOrder, deletingProduct, editingCategory, editingCustomer, editingOrder, editingProduct, filteredCategories, filteredCustomers, filteredProducts, freeShippingThreshold, getCategoryIconMeta, googleAnalyticsId, googleSiteVerification, googleTagManagerId, handleAddNewSlide, handleDeleteSlide, handleLogoFileUpload, handleMoveCategory, handleMoveSlide, handleSaveCategoriesOrder, handleSaveSingleSlide, handleSaveStoreSettings, handleTestTracking, isCreatingCategory, isCreatingCustomer, isCreatingProduct, isCustomImageIcon, isPresetIcon, localBanners, localCategories, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, mobileSidebarOpen, onAddCategory, onAddCustomer, onAddProduct, onClose, onDeleteCategory, onDeleteCustomer, onDeleteOrder, onDeleteProduct, onEditCategory, onEditCustomer, onEditOrder, onEditProduct, onLogout, onRefresh, onSaveSettings, onUpdateBanners, onUpdateCategories, onUpdateOrderStatus, open, orders, productCategoryFilter, productCityFilter, products, readAndOptimizeImage, rs, savingBanners, savingCategories, savingSettings, searchQuery, setActiveTab, setCategorySearch, setCustomHeadScript, setCustomerSearch, setCustomerStatusFilter, setDeletingCategory, setDeletingCustomer, setDeletingOrder, setDeletingProduct, setEditingCategory, setEditingCustomer, setEditingOrder, setEditingProduct, setFreeShippingThreshold, setGoogleAnalyticsId, setGoogleSiteVerification, setGoogleTagManagerId, setIsCreatingCategory, setIsCreatingCustomer, setIsCreatingProduct, setLocalBanners, setLocalCategories, setLogoInputUrl, setLogoUploadError, setMetaPixelId, setMobileSidebarOpen, setProductCategoryFilter, setProductCityFilter, setSavingBanners, setSavingCategories, setSavingSettings, setSearchQuery, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, setTestResult, setTestingTracking, setTiktokPixelId, setToastMessage, setTrackingEnabled, setViewingCustomerOrders, setViewingSlipOrder, settings, showToast, stats, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone, testResult, testingTracking, tiktokPixelId, toastMessage, trackingEnabled, unassignedProducts, useEffect, useMemo, useRef, useState, viewingCustomerOrders, viewingSlipOrder, paymentMethods, setPaymentMethods };
   if (!open) return null;
 
   return (

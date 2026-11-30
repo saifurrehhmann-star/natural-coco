@@ -89,13 +89,22 @@ function applyPendingProducts(products: Product[], pending: PendingProducts): Pr
   return merged;
 }
 
+function mergeWithInitialCatalog(cached: Product[]): Product[] {
+  const merged = [...INITIAL_PRODUCTS];
+  for (const product of cached) {
+    const index = merged.findIndex((item) => item.id === product.id);
+    if (index === -1) merged.unshift(product);
+    else merged[index] = product;
+  }
+  return merged;
+}
+
 function queueProductUpsert(product: Product) {
   const pending = readPendingProducts();
   pending.deletions = pending.deletions.filter((id) => id !== product.id);
   pending.upserts = [...pending.upserts.filter((item) => item.id !== product.id), product];
   writePendingProducts(pending);
-  const cache = readProductCache();
-  const catalog = cache.length ? cache : INITIAL_PRODUCTS;
+  const catalog = mergeWithInitialCatalog(readProductCache());
   writeProductCache([product, ...catalog.filter((item) => item.id !== product.id)]);
 }
 
@@ -140,8 +149,7 @@ export async function fetchProducts(): Promise<Product[]> {
     return merged;
   } catch (err) {
     console.warn('Backend unavailable, using local product data:', err);
-    const cached = readProductCache();
-    return applyPendingProducts(cached.length ? cached : INITIAL_PRODUCTS, readPendingProducts());
+    return applyPendingProducts(mergeWithInitialCatalog(readProductCache()), readPendingProducts());
   }
 }
 

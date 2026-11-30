@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CartItem,
   CartVariation,
@@ -14,6 +14,7 @@ import type {
 } from './types';
 import { CITIES, PICKUP_LOCATIONS, CATEGORIES, BRAND } from './data';
 import { INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './seedData';
+import { DEFAULT_PAYMENT_METHODS } from './paymentMethods';
 import {
   fetchProducts,
   createProduct,
@@ -49,6 +50,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   about: BRAND.about,
   address: PICKUP_LOCATIONS[0].address,
   freeShippingThreshold: 3000,
+  paymentMethods: DEFAULT_PAYMENT_METHODS,
   googleAnalyticsId: '',
   googleTagManagerId: '',
   googleSiteVerification: '',
@@ -402,6 +404,9 @@ export const CUSTOMER_AUTH_KEY = 'natura_customer_session_v1';
 
 export function useStoreData() {
   const [products, setProducts] = useState<Product[]>([]);
+  // Keep newly-added products visible if the initial catalog request finishes
+  // after the add request and returns an older snapshot.
+  const pendingProductAdds = useRef(new Map<string, Product>());
   const [categories, setCategories] = useState<Category[]>(CATEGORIES);
   const [customers, setCustomers] = useState<Customer[]>(INITIAL_CUSTOMERS);
   const [banners, setBanners] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
@@ -434,7 +439,16 @@ export function useStoreData() {
         fetchOrders(),
         fetchStoreSettings(),
       ]);
-      if (Array.isArray(p)) setProducts(p);
+      if (Array.isArray(p)) {
+        setProducts((current) => {
+          const merged = new Map(p.map((product) => [product.id, product]));
+          for (const [id, product] of pendingProductAdds.current) {
+            if (merged.has(id)) pendingProductAdds.current.delete(id);
+            else merged.set(id, product);
+          }
+          return [...merged.values()];
+        });
+      }
       if (c && c.length > 0) setCategories(c);
       if (Array.isArray(cust)) setCustomers(cust);
       if (b && b.length > 0) setBanners(b);
@@ -456,7 +470,8 @@ export function useStoreData() {
 
   const addProduct = useCallback(async (p: Partial<Product>) => {
     const created = await createProduct(p);
-    setProducts((prev) => [created, ...prev]);
+    pendingProductAdds.current.set(created.id, created);
+    setProducts((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
     return created;
   }, []);
 

@@ -10,6 +10,7 @@ import { INITIAL_PRODUCTS, INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './src/
 import { CATEGORIES, BRAND, PICKUP_LOCATIONS } from './src/data.ts';
 import type { OrderDetails, Category, Customer, StoreSettings } from './src/types.ts';
 import { migrateImageDataUrls, saveImageDataUrl } from './server/images.ts';
+import { DEFAULT_PAYMENT_METHODS } from './src/paymentMethods.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -126,6 +127,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   about: BRAND.about,
   address: PICKUP_LOCATIONS[0].address,
   freeShippingThreshold: 3000,
+  paymentMethods: DEFAULT_PAYMENT_METHODS,
   googleAnalyticsId: '',
   googleTagManagerId: '',
   googleSiteVerification: '',

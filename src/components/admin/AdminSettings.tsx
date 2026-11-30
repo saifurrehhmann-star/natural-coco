@@ -1,8 +1,12 @@
 import type { AdminDashboardContext } from './AdminContext';
+import type { PaymentMethodSetting } from '@/types';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminSettings({ context }: AdminPanelProps) {
   const { Activity, AlertCircle, Check, ImageIcon, RefreshCw, Save, Store, Upload, freeShippingThreshold, googleAnalyticsId, handleLogoFileUpload, handleSaveStoreSettings, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, onRefresh, savingSettings, setActiveTab, setFreeShippingThreshold, setLogoInputUrl, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, showToast, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone } = context;
+  const paymentMethods = (context.paymentMethods || []) as PaymentMethodSetting[];
+  const setPaymentMethods = context.setPaymentMethods as (methods: PaymentMethodSetting[]) => void;
+  const updateMethod = (index: number, patch: Partial<PaymentMethodSetting>) => setPaymentMethods(paymentMethods.map((method, i) => i === index ? { ...method, ...patch } : method));
   return (
             <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto animate-fadeIn">
               <div>
@@ -220,6 +224,33 @@ export function AdminSettings({ context }: AdminPanelProps) {
                 </div>
               </div>
 
+              <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
+                  <div><h3 className="font-display text-base font-extrabold text-palm-900">Payment &amp; Delivery Methods</h3><p className="text-xs text-palm-500">Edit the options customers see at checkout. Save to publish.</p></div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setPaymentMethods([...paymentMethods, { id: 'method-' + Date.now(), title: 'New Payment Method', label: 'Payment details', details: [], deliveryFee: 200, paymentStatus: 'Pending', orderMethod: 'New Payment Method', etaKarachi: 'Next-Day Delivery', etaNationwide: '4–5 working days', enabled: true }])} className="rounded-full border border-palm-300 px-4 py-2 text-xs font-bold text-palm-800">Add Method</button>
+                    <button type="button" onClick={handleSaveStoreSettings} disabled={savingSettings} className="btn-primary flex items-center gap-1.5 px-4 py-2 text-xs font-bold disabled:opacity-50"><Save size={14}/>{savingSettings ? 'Saving...' : 'Save Methods'}</button>
+                  </div>
+                </div>
+                {paymentMethods.map((method, index) => (
+                  <div key={method.id} className="rounded-2xl border border-palm-200 bg-cream-50/60 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-palm-900">{method.title || `Payment method ${index + 1}`}</strong><div className="flex items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5"><input type="checkbox" checked={method.enabled} onChange={e => updateMethod(index, { enabled: e.target.checked })}/> Visible at checkout</label><button type="button" onClick={() => setPaymentMethods(paymentMethods.filter((_, i) => i !== index))} className="text-coral-700">Remove</button></div></div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <SettingInput label="Option title" value={method.title} onChange={title => updateMethod(index, { title })}/>
+                      <SettingInput label="Short label" value={method.label} onChange={label => updateMethod(index, { label })}/>
+                      <SettingInput label="Order payment method text" value={method.orderMethod || ''} onChange={orderMethod => updateMethod(index, { orderMethod })}/>
+                      <SettingInput label="Payment status saved to order" value={method.paymentStatus} onChange={paymentStatus => updateMethod(index, { paymentStatus })}/>
+                      <SettingInput label="Karachi order method (optional)" value={method.orderMethodKarachi || ''} onChange={orderMethodKarachi => updateMethod(index, { orderMethodKarachi })}/>
+                      <SettingInput label="Nationwide order method (optional)" value={method.orderMethodNationwide || ''} onChange={orderMethodNationwide => updateMethod(index, { orderMethodNationwide })}/>
+                      <SettingInput label="Karachi delivery estimate" value={method.etaKarachi || ''} onChange={etaKarachi => updateMethod(index, { etaKarachi })}/>
+                      <SettingInput label="Nationwide delivery estimate" value={method.etaNationwide || ''} onChange={etaNationwide => updateMethod(index, { etaNationwide })}/>
+                      <label className="text-xs font-bold text-palm-700 sm:col-span-2">Checkout details (one point per line)<textarea rows={4} value={method.details.join('\n')} onChange={e => updateMethod(index, { details: e.target.value.split('\n') })} className="checkout-input mt-1.5 py-2 text-base sm:text-xs"/></label>
+                      <div className="sm:col-span-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-palm-700"><label className="flex items-center gap-2"><input type="checkbox" checked={method.deliveryFee === null} onChange={e => updateMethod(index, { deliveryFee: e.target.checked ? null : 200 })}/> Confirm delivery fee after order</label>{method.deliveryFee !== null && <label className="flex items-center gap-2">Delivery fee (Rs.) <input type="number" min="0" value={method.deliveryFee} onChange={e => updateMethod(index, { deliveryFee: Math.max(0, Number(e.target.value) || 0) })} className="checkout-input w-28 py-2 text-base sm:text-xs"/></label>}</div>
+                    </div>
+                  </div>
+                ))}
+              </section>
+
               {/* SECTION: ANALYTICS & TRACKING JUMP CARD */}
               <div className="rounded-3xl border border-palm-200/80 bg-gradient-to-r from-palm-900 via-palm-800 to-palm-950 p-4 sm:p-6 text-white shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
@@ -273,4 +304,8 @@ export function AdminSettings({ context }: AdminPanelProps) {
               </div>
             </div>
           );
+}
+
+function SettingInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="text-xs font-bold text-palm-700">{label}<input value={value} onChange={e => onChange(e.target.value)} className="checkout-input mt-1.5 py-2 text-base sm:text-xs"/></label>;
 }

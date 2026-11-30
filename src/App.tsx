@@ -372,6 +372,7 @@ export default function App() {
         items={items}
         location={location}
         customerUser={customerUser}
+        settings={settings}
         onPlaceOrder={handlePlaceOrder}
       />
 
