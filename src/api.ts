@@ -2,22 +2,105 @@ import type { Product, HeroSlide, OrderDetails, OrderStage, Customer, StoreSetti
 import { INITIAL_PRODUCTS, INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './seedData';
 
 const BASE_URL = '/api';
+const PRODUCT_CACHE_KEY = 'natura_products_v2';
+const PRODUCT_PENDING_KEY = 'natura_products_pending_v1';
+
+interface PendingProducts {
+  upserts: Product[];
+  deletions: string[];
+}
+
+function readProductCache(): Product[] {
+  try {
+    const saved = localStorage.getItem(PRODUCT_CACHE_KEY);
+    return saved ? JSON.parse(saved) as Product[] : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeProductCache(products: Product[]) {
+  try { localStorage.setItem(PRODUCT_CACHE_KEY, JSON.stringify(products)); } catch { /* ignore */ }
+}
+
+function readPendingProducts(): PendingProducts {
+  try {
+    const saved = localStorage.getItem(PRODUCT_PENDING_KEY);
+    if (saved) return JSON.parse(saved) as PendingProducts;
+  } catch { /* ignore */ }
+  return { upserts: [], deletions: [] };
+}
+
+function writePendingProducts(pending: PendingProducts) {
+  try {
+    if (pending.upserts.length || pending.deletions.length) localStorage.setItem(PRODUCT_PENDING_KEY, JSON.stringify(pending));
+    else localStorage.removeItem(PRODUCT_PENDING_KEY);
+  } catch { /* ignore */ }
+}
+
+function applyPendingProducts(products: Product[], pending: PendingProducts): Product[] {
+  const deleted = new Set(pending.deletions);
+  const merged = products.filter((product) => !deleted.has(product.id));
+  for (const product of pending.upserts) {
+    const index = merged.findIndex((item) => item.id === product.id);
+    if (index === -1) merged.unshift(product);
+    else merged[index] = product;
+  }
+  return merged;
+}
+
+function queueProductUpsert(product: Product) {
+  const pending = readPendingProducts();
+  pending.deletions = pending.deletions.filter((id) => id !== product.id);
+  pending.upserts = [...pending.upserts.filter((item) => item.id !== product.id), product];
+  writePendingProducts(pending);
+  const cache = readProductCache();
+  writeProductCache([product, ...cache.filter((item) => item.id !== product.id)]);
+}
+
+function updateProductCache(id: string, update: (products: Product[]) => Product[]) {
+  const cached = readProductCache();
+  if (cached.some((product) => product.id === id)) writeProductCache(update(cached));
+}
 
 export async function fetchProducts(): Promise<Product[]> {
   try {
     const res = await fetch(`${BASE_URL}/products`);
     if (!res.ok) throw new Error('Failed to fetch products');
     const data = await res.json();
-    return Array.isArray(data) && data.length > 0 ? data : INITIAL_PRODUCTS;
+    const serverProducts: Product[] = Array.isArray(data) && data.length > 0 ? data : INITIAL_PRODUCTS;
+    const pending = readPendingProducts();
+    const syncedUpserts: string[] = [];
+    const syncedDeletions: string[] = [];
+    for (const id of pending.deletions) {
+      try {
+        const deleted = await fetch(`${BASE_URL}/products/${id}`, { method: 'DELETE' });
+        if (deleted.ok || deleted.status === 404) syncedDeletions.push(id);
+      } catch { /* retry on the next refresh */ }
+    }
+    for (const product of pending.upserts) {
+      try {
+        let saved = await fetch(`${BASE_URL}/products/${product.id}`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(product),
+        });
+        if (saved.status === 404) {
+          saved = await fetch(`${BASE_URL}/products`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(product),
+          });
+        }
+        if (saved.ok) syncedUpserts.push(product.id);
+      } catch { /* retry on the next refresh */ }
+    }
+    const merged = applyPendingProducts(serverProducts, pending);
+    pending.deletions = pending.deletions.filter((id) => !syncedDeletions.includes(id));
+    pending.upserts = pending.upserts.filter((product) => !syncedUpserts.includes(product.id));
+    writePendingProducts(pending);
+    writeProductCache(merged);
+    return merged;
   } catch (err) {
     console.warn('Backend unavailable, using local product data:', err);
-    try {
-      const saved = localStorage.getItem('natura_products_v2');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      return INITIAL_PRODUCTS;
-    }
-    return INITIAL_PRODUCTS;
+    const cached = readProductCache();
+    return applyPendingProducts(cached.length ? cached : INITIAL_PRODUCTS, readPendingProducts());
   }
 }
 
@@ -29,13 +112,16 @@ export async function createProduct(product: Partial<Product>): Promise<Product>
       body: JSON.stringify(product),
     });
     if (!res.ok) throw new Error('Failed to create product');
-    return await res.json();
+    const created: Product = await res.json();
+    updateProductCache(created.id, (products) => [created, ...products.filter((item) => item.id !== created.id)]);
+    return created;
   } catch (err) {
     console.warn('Backend create failed, storing locally:', err);
     const newProd = {
       ...product,
       id: product.id || 'p-' + Date.now(),
     } as Product;
+    queueProductUpsert(newProd);
     return newProd;
   }
 }
@@ -48,10 +134,15 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
       body: JSON.stringify(updates),
     });
     if (!res.ok) throw new Error('Failed to update product');
-    return await res.json();
+    const updated: Product = await res.json();
+    updateProductCache(id, (products) => products.map((item) => item.id === id ? { ...item, ...updated } : item));
+    return updated;
   } catch (err) {
     console.warn('Backend update failed:', err);
-    return { ...updates, id } as Product;
+    const updated = { ...updates, id } as Product;
+    const cached = readProductCache().find((item) => item.id === id);
+    queueProductUpsert({ ...(cached ?? {} as Product), ...updated } as Product);
+    return updated;
   }
 }
 
@@ -69,6 +160,7 @@ export async function deleteProduct(id: string): Promise<boolean> {
     } catch {
       /* ignore */
     }
+    updateProductCache(id, (products) => products.filter((item) => item.id !== id));
     return res.ok;
   } catch (err) {
     console.warn('Backend delete failed, removing locally:', err);
@@ -81,6 +173,11 @@ export async function deleteProduct(id: string): Promise<boolean> {
     } catch {
       /* ignore */
     }
+    const pending = readPendingProducts();
+    pending.upserts = pending.upserts.filter((item) => item.id !== id);
+    pending.deletions = [...new Set([...pending.deletions, id])];
+    writePendingProducts(pending);
+    updateProductCache(id, (products) => products.filter((item) => item.id !== id));
     return true;
   }
 }

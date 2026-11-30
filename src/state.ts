@@ -77,6 +77,8 @@ const defaultLocation: LocationState = {
   cityId: null,
   pickupId: null,
   phone: '',
+  coverage: null,
+  deliveryArea: '',
 };
 
 export function useLocationState() {
@@ -86,7 +88,12 @@ export function useLocationState() {
       const raw = window.localStorage.getItem(LOCATION_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as LocationState;
-        return { ...defaultLocation, ...parsed };
+        return {
+          ...defaultLocation,
+          ...parsed,
+          coverage: parsed.coverage ?? (parsed.mode === 'pickup' || parsed.cityId === 'karachi' ? 'karachi' : parsed.cityId ? 'nationwide' : null),
+          deliveryArea: parsed.deliveryArea ?? '',
+        };
       }
     } catch {
       /* ignore */
@@ -105,6 +112,12 @@ export function useLocationState() {
   const saveLocation = useCallback((next: Partial<LocationState>) => {
     setLocation((prev) => {
       const merged = { ...prev, ...next };
+      if (next.coverage) {
+        merged.mode = 'delivery';
+        merged.cityId = next.coverage === 'karachi' ? 'karachi' : null;
+        merged.pickupId = null;
+        if (next.coverage === 'nationwide') merged.deliveryArea = '';
+      }
       if (next.mode === 'pickup') {
         merged.pickupId = merged.pickupId ?? PICKUP_LOCATIONS[0]?.id ?? null;
         merged.cityId = null;
@@ -265,6 +278,7 @@ export function cartCount(items: CartItem[]): number {
 
 export function activeCityName(location: LocationState): string | null {
   if (location.mode === 'pickup') return 'Karachi (Pickup)';
+  if (location.coverage === 'nationwide') return 'Nationwide';
   if (!location.cityId) return null;
   return CITIES.find((c) => c.id === location.cityId)?.name ?? null;
 }
@@ -286,12 +300,12 @@ export function getEta(location: LocationState): string {
   if (location.mode === 'pickup') {
     return activePickup(location)?.readyIn ?? '20–30 min';
   }
-  return activeCity(location)?.deliveryEta ?? '—';
+  return location.coverage === 'nationwide' ? 'Next-Day Delivery' : activeCity(location)?.deliveryEta ?? '—';
 }
 
 export function isKarachiCatalog(location: LocationState): boolean {
   if (location.mode === 'pickup') return true;
-  return location.cityId === 'karachi';
+  return location.coverage === 'karachi' || location.cityId === 'karachi';
 }
 
 export function useScrollReveal() {
@@ -370,13 +384,13 @@ export const FULFILLMENT_MODES: { id: FulfillmentMode; label: string; hint: stri
 
 export function isProductVisibleInLocation(product: Product, location: LocationState): boolean {
   if (product.inStock === false) return false;
-  const isKarachi = location.mode === 'pickup' || location.cityId === 'karachi';
+  const isKarachi = location.mode === 'pickup' || location.coverage === 'karachi' || location.cityId === 'karachi';
 
   if (product.cityVisibility === 'nationwide') return true;
   if (product.cityVisibility === 'karachi_only') return isKarachi;
   if (product.cityVisibility === 'custom') {
     if (location.mode === 'pickup') return true;
-    if (!location.cityId) return true;
+    if (!location.cityId) return location.coverage === null;
     return product.allowedCityIds?.includes(location.cityId) ?? false;
   }
   // Default fallback based on category

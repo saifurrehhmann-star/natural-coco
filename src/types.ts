@@ -105,6 +105,8 @@ export interface LocationState {
   cityId: CityId | null;
   pickupId: string | null;
   phone: string;
+  coverage: 'karachi' | 'nationwide' | null;
+  deliveryArea: string;
 }
 
 export interface HeroSlide {
@@ -132,6 +134,7 @@ export interface OrderDetails {
   ref: string;
   mode: FulfillmentMode;
   cityId: CityId | null;
+  deliveryArea?: string;
   pickup: PickupLocation | null;
   address: string;
   phone: string;

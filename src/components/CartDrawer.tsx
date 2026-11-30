@@ -16,6 +16,7 @@ import {
   getEta,
   activeCityName,
   activePickup,
+  isProductVisibleInLocation,
 } from '@/state';
 import { rs } from '@/utils/format';
 import { PRODUCTS } from '@/data';
@@ -58,7 +59,7 @@ export function CartDrawer({
   const total = Math.max(0, subtotal + deliveryFee + tax - discount);
 
   const upsells = PRODUCTS.filter(
-    (p) => UPSERT_IDS.includes(p.id) && !items.some((i) => i.productId === p.id)
+    (p) => UPSERT_IDS.includes(p.id) && isProductVisibleInLocation(p, location) && !items.some((i) => i.productId === p.id)
   );
 
   return (
@@ -93,6 +94,7 @@ export function CartDrawer({
                 : activeCityName(location) ?? '—'}
             </span>
           </span>
+          {location.deliveryArea && <span className="w-full text-palm-600">Area: <strong className="text-palm-900">{location.deliveryArea}</strong></span>}
           <span className="shrink-0 text-palm-500">{getEta(location)}</span>
         </div>
 

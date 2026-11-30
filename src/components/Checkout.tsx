@@ -54,8 +54,9 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
       ref: generateOrderRef(),
       mode: location.mode,
       cityId: location.cityId,
+      deliveryArea: location.deliveryArea || undefined,
       pickup: activePickup(location),
-      address: isPickup ? activePickup(location)?.address ?? '' : address.trim(),
+      address: isPickup ? activePickup(location)?.address ?? '' : [location.deliveryArea, address.trim()].filter(Boolean).join(', '),
       phone: phone.trim(),
       customerName: name.trim() || customerUser?.name,
       customerEmail: customerUser?.email || '',
@@ -116,7 +117,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               </span>
             ) : (
               <span className="min-w-0">
-                Delivery to <span className="text-palm-900">{activeCityName(location)}</span> ·{' '}
+                Delivery to <span className="text-palm-900">{activeCityName(location)}</span>{location.deliveryArea && <span className="text-palm-900"> · {location.deliveryArea}</span>} ·{' '}
                 {isBykea ? 'Same-Day Via Bykea' : 'Next-Day Delivery'}
               </span>
             )}

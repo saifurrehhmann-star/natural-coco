@@ -22,7 +22,7 @@ import {
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
 import { HeroSwitcher } from '@/components/HeroSwitcher';
-import { CityBanner, PickupBanner } from '@/components/CityBanner';
+import { CityBanner } from '@/components/CityBanner';
 import { CategorySection } from '@/components/CategorySection';
 import { CategoryProductsModal } from '@/components/CategoryProductsModal';
 import { ProductModal } from '@/components/ProductModal';
@@ -109,10 +109,7 @@ export default function App() {
   }, []);
 
   // force the city selector open on first load if no city chosen
-  const needsLocation =
-    location.mode === 'pickup'
-      ? !location.pickupId
-      : !location.cityId;
+  const needsLocation = !location.coverage || (location.coverage === 'karachi' && !location.deliveryArea);
 
   useEffect(() => {
     if (needsLocation) setOverlay('location');
@@ -239,16 +236,12 @@ export default function App() {
         />
         <HeroSwitcher variant={heroVariant} onChange={setHeroVariant} />
 
-        {location.mode === 'pickup' ? (
-          <PickupBanner location={location} onOpenLocation={() => setOverlay('location')} />
-        ) : (
-          <CityBanner
-            location={location}
-            onOpenLocation={() => setOverlay('location')}
-            dismissed={bannerDismissed}
-            onDismiss={dismissBanner}
-          />
-        )}
+        <CityBanner
+          location={location}
+          onOpenLocation={() => setOverlay('location')}
+          dismissed={bannerDismissed}
+          onDismiss={dismissBanner}
+        />
 
         {/* Shop */}
         <div
