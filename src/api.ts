@@ -138,8 +138,9 @@ export async function fetchProducts(): Promise<Product[]> {
     writeProductCache(merged);
     return merged;
   } catch (err) {
-    console.warn('Backend unavailable; clearing product list instead of showing stale local data:', err);
-    return [];
+    console.warn('Backend unavailable, using local product data:', err);
+    const cached = readProductCache();
+    return applyPendingProducts(cached.length ? cached : INITIAL_PRODUCTS, readPendingProducts());
   }
 }
 
