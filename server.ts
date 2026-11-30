@@ -118,7 +118,7 @@ function loadStore(): StoreData {
       ? parsed.customers.filter((c: Customer) => !c.id?.startsWith('cust-10'))
       : [];
     return {
-      products: parsed.products && parsed.products.length > 0 ? parsed.products : INITIAL_PRODUCTS,
+      products: Array.isArray(parsed.products) ? parsed.products : INITIAL_PRODUCTS,
       banners: parsed.banners && parsed.banners.length > 0 ? parsed.banners : INITIAL_HERO_SLIDES,
       categories: parsed.categories && parsed.categories.length > 0 ? parsed.categories : CATEGORIES,
       customers: loadedCustomers,
@@ -139,13 +139,20 @@ function loadStore(): StoreData {
 }
 
 function saveStore(data: StoreData) {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const temporaryFile = `${STORE_FILE}.tmp`;
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    fs.writeFileSync(temporaryFile, JSON.stringify(data, null, 2), 'utf-8');
+    fs.renameSync(temporaryFile, STORE_FILE);
   } catch (err) {
-    console.error('Failed to write store', err);
+    try {
+      if (fs.existsSync(temporaryFile)) fs.unlinkSync(temporaryFile);
+    } catch {
+      // Preserve the original write error.
+    }
+    throw err;
   }
 }
 

@@ -60,7 +60,7 @@ function queueProductUpsert(product: Product) {
 
 function updateProductCache(id: string, update: (products: Product[]) => Product[]) {
   const cached = readProductCache();
-  if (cached.some((product) => product.id === id)) writeProductCache(update(cached));
+  writeProductCache(update(cached));
 }
 
 export async function fetchProducts(): Promise<Product[]> {
@@ -68,19 +68,19 @@ export async function fetchProducts(): Promise<Product[]> {
     const res = await fetch(`${BASE_URL}/products`);
     if (!res.ok) throw new Error('Failed to fetch products');
     const data = await res.json();
-    const serverProducts: Product[] = Array.isArray(data) && data.length > 0 ? data : INITIAL_PRODUCTS;
+    const serverProducts: Product[] = Array.isArray(data) ? data : INITIAL_PRODUCTS;
     const pending = readPendingProducts();
     const syncedUpserts: string[] = [];
     const syncedDeletions: string[] = [];
     for (const id of pending.deletions) {
       try {
-        const deleted = await fetch(`${BASE_URL}/products/${id}`, { method: 'DELETE' });
+        const deleted = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (deleted.ok || deleted.status === 404) syncedDeletions.push(id);
       } catch { /* retry on the next refresh */ }
     }
     for (const product of pending.upserts) {
       try {
-        let saved = await fetch(`${BASE_URL}/products/${product.id}`, {
+        let saved = await fetch(`${BASE_URL}/products/${encodeURIComponent(product.id)}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(product),
         });
         if (saved.status === 404) {
@@ -128,7 +128,7 @@ export async function createProduct(product: Partial<Product>): Promise<Product>
 
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<Product> {
   try {
-    const res = await fetch(`${BASE_URL}/products/${id}`, {
+    const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -148,9 +148,10 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 
 export async function deleteProduct(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE_URL}/products/${id}`, {
+    const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+    if (!res.ok) throw new Error(`Product delete failed (${res.status})`);
     try {
       const saved = localStorage.getItem('natura_products_v2');
       if (saved) {
