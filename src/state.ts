@@ -13,7 +13,7 @@ import type {
   StoreSettings,
 } from './types';
 import { CITIES, PICKUP_LOCATIONS, CATEGORIES, BRAND } from './data';
-import { INITIAL_PRODUCTS, INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './seedData';
+import { INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './seedData';
 import {
   fetchProducts,
   createProduct,
@@ -401,7 +401,7 @@ export function isProductVisibleInLocation(product: Product, location: LocationS
 export const CUSTOMER_AUTH_KEY = 'natura_customer_session_v1';
 
 export function useStoreData() {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>(CATEGORIES);
   const [customers, setCustomers] = useState<Customer[]>(INITIAL_CUSTOMERS);
   const [banners, setBanners] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
@@ -434,7 +434,7 @@ export function useStoreData() {
         fetchOrders(),
         fetchStoreSettings(),
       ]);
-      if (p && p.length > 0) setProducts(p);
+      if (Array.isArray(p)) setProducts(p);
       if (c && c.length > 0) setCategories(c);
       if (Array.isArray(cust)) setCustomers(cust);
       if (b && b.length > 0) setBanners(b);

@@ -40,7 +40,12 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
 
   const subtotal = cartTotal(items);
   const isPickup = location.mode === 'pickup';
+  const isKarachi = location.mode === 'pickup' || location.coverage === 'karachi' || location.cityId === 'karachi';
   const isBykea = payment === 'bykea';
+  const codLabel = isKarachi ? 'COD (Karachi) - Next-Day Delivery' : 'COD (Nationwide) - 4 to 5 Days';
+  const codPoints = isKarachi
+    ? ['Delivery Charges Rs 200', 'Next-Day Delivery in Karachi']
+    : ['Delivery Charges Rs 200', 'Nationwide Delivery in 4 to 5 Days'];
   const deliveryFee = isPickup ? 0 : isBykea ? 0 : 200;
   const tax = Math.round(subtotal * 0.05);
   const total = subtotal + deliveryFee + tax;
@@ -67,8 +72,8 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
       deliveryFee,
       total,
       paymentMethod: isBykea
-        ? 'Same-Day Delivery - Via Bykea'
-        : 'COD - Next-Day Delivery',
+        ? 'Same-Day Delivery - Via Bykea (Advance Payment)'
+        : codLabel,
       paymentStatus: isBykea
         ? 'Advance Payment Needed'
         : 'Pending on Delivery (COD)',
@@ -80,7 +85,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
         ? activePickup(location)?.readyIn ?? '20–30 min'
         : isBykea
           ? 'Same-Day (Via Bykea)'
-          : 'Next-Day Delivery',
+          : isKarachi ? 'Next-Day Delivery' : '4 to 5 Days',
     };
     onPlaceOrder(order);
   };
@@ -217,8 +222,8 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               onClick={() => setPayment('cod')}
               icon={<Banknote size={20} />}
               badge="Option 2"
-              label="COD - Next-Day Delivery"
-              points={['Delivery Charges Rs 200']}
+              label={codLabel}
+              points={codPoints}
             />
             <PaymentOption
               active={payment === 'online'}

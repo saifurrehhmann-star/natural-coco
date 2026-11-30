@@ -2,8 +2,48 @@ import type { Product, HeroSlide, OrderDetails, OrderStage, Customer, StoreSetti
 import { INITIAL_PRODUCTS, INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './seedData';
 
 const BASE_URL = '/api';
+export const ADMIN_TOKEN_KEY = 'natura_admin_token_v1';
 const PRODUCT_CACHE_KEY = 'natura_products_v2';
 const PRODUCT_PENDING_KEY = 'natura_products_pending_v1';
+
+async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  try {
+    const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+  } catch { /* API remains usable when storage is unavailable */ }
+  return fetch(input, { ...init, headers });
+}
+
+async function persistImage(image?: string): Promise<string | undefined> {
+  if (!image?.startsWith('data:image/')) return image;
+  const res = await apiFetch(`${BASE_URL}/uploads`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl: image }),
+  });
+  const data = await res.json();
+  if (!res.ok || typeof data.url !== 'string') throw new Error(data.error || 'Image upload failed.');
+  return data.url;
+}
+
+export async function loginAdmin(email: string, password: string): Promise<{ success: boolean; token?: string; error?: string }> {
+  try {
+    const res = await apiFetch(`${BASE_URL}/auth/admin-login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.token) return { success: false, error: data.error || 'Admin sign-in failed.' };
+    return { success: true, token: data.token };
+  } catch {
+    return { success: false, error: 'Could not connect to admin sign-in. Check that the website server is running.' };
+  }
+}
+
+export async function validateAdminSession(): Promise<boolean> {
+  try {
+    const res = await apiFetch(`${BASE_URL}/auth/admin-session`);
+    return res.ok && (await res.json()).valid === true;
+  } catch { return false; }
+}
 
 interface PendingProducts {
   upserts: Product[];
@@ -65,7 +105,7 @@ function updateProductCache(id: string, update: (products: Product[]) => Product
 
 export async function fetchProducts(): Promise<Product[]> {
   try {
-    const res = await fetch(`${BASE_URL}/products`);
+    const res = await apiFetch(`${BASE_URL}/products`, { cache: 'no-store' });
     if (!res.ok) throw new Error('Failed to fetch products');
     const data = await res.json();
     const serverProducts: Product[] = Array.isArray(data) ? data : INITIAL_PRODUCTS;
@@ -74,17 +114,17 @@ export async function fetchProducts(): Promise<Product[]> {
     const syncedDeletions: string[] = [];
     for (const id of pending.deletions) {
       try {
-        const deleted = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const deleted = await apiFetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (deleted.ok || deleted.status === 404) syncedDeletions.push(id);
       } catch { /* retry on the next refresh */ }
     }
     for (const product of pending.upserts) {
       try {
-        let saved = await fetch(`${BASE_URL}/products/${encodeURIComponent(product.id)}`, {
+        let saved = await apiFetch(`${BASE_URL}/products/${encodeURIComponent(product.id)}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(product),
         });
         if (saved.status === 404) {
-          saved = await fetch(`${BASE_URL}/products`, {
+          saved = await apiFetch(`${BASE_URL}/products`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(product),
           });
         }
@@ -98,18 +138,18 @@ export async function fetchProducts(): Promise<Product[]> {
     writeProductCache(merged);
     return merged;
   } catch (err) {
-    console.warn('Backend unavailable, using local product data:', err);
-    const cached = readProductCache();
-    return applyPendingProducts(cached.length ? cached : INITIAL_PRODUCTS, readPendingProducts());
+    console.warn('Backend unavailable; clearing product list instead of showing stale local data:', err);
+    return [];
   }
 }
 
 export async function createProduct(product: Partial<Product>): Promise<Product> {
   try {
-    const res = await fetch(`${BASE_URL}/products`, {
+    const payload = { ...product, image: await persistImage(product.image) };
+    const res = await apiFetch(`${BASE_URL}/products`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(product),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to create product');
     const created: Product = await res.json();
@@ -128,10 +168,11 @@ export async function createProduct(product: Partial<Product>): Promise<Product>
 
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<Product> {
   try {
-    const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
+    const payload = { ...updates, image: await persistImage(updates.image) };
+    const res = await apiFetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to update product');
     const updated: Product = await res.json();
@@ -148,7 +189,7 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 
 export async function deleteProduct(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
+    const res = await apiFetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error(`Product delete failed (${res.status})`);
@@ -189,7 +230,7 @@ import type { Category } from './types';
 
 export async function fetchCategories(): Promise<Category[]> {
   try {
-    const res = await fetch(`${BASE_URL}/categories`);
+    const res = await apiFetch(`${BASE_URL}/categories`);
     if (!res.ok) throw new Error('Failed to fetch categories');
     const data = await res.json();
     return Array.isArray(data) && data.length > 0 ? data : CATEGORIES;
@@ -207,10 +248,11 @@ export async function fetchCategories(): Promise<Category[]> {
 
 export async function createCategory(category: Category): Promise<Category> {
   try {
-    const res = await fetch(`${BASE_URL}/categories`, {
+    const payload = { ...category, emoji: await persistImage(category.emoji) || category.emoji };
+    const res = await apiFetch(`${BASE_URL}/categories`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(category),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to create category');
     return await res.json();
@@ -230,10 +272,14 @@ export async function createCategory(category: Category): Promise<Category> {
 
 export async function saveCategories(categories: Category[]): Promise<Category[]> {
   try {
-    const res = await fetch(`${BASE_URL}/categories`, {
+    const payload = await Promise.all(categories.map(async (category) => ({
+      ...category,
+      emoji: await persistImage(category.emoji) || category.emoji,
+    })));
+    const res = await apiFetch(`${BASE_URL}/categories`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(categories),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to save categories');
     return await res.json();
@@ -250,10 +296,11 @@ export async function saveCategories(categories: Category[]): Promise<Category[]
 
 export async function updateCategory(id: string, updates: Partial<Category>): Promise<Category> {
   try {
-    const res = await fetch(`${BASE_URL}/categories/${id}`, {
+    const payload = { ...updates, emoji: await persistImage(updates.emoji) || updates.emoji };
+    const res = await apiFetch(`${BASE_URL}/categories/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to update category');
     return await res.json();
@@ -265,7 +312,7 @@ export async function updateCategory(id: string, updates: Partial<Category>): Pr
 
 export async function deleteCategory(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE_URL}/categories/${id}`, {
+    const res = await apiFetch(`${BASE_URL}/categories/${id}`, {
       method: 'DELETE',
     });
     try {
@@ -294,7 +341,7 @@ export async function deleteCategory(id: string): Promise<boolean> {
 
 export async function fetchBanners(): Promise<HeroSlide[]> {
   try {
-    const res = await fetch(`${BASE_URL}/banners`);
+    const res = await apiFetch(`${BASE_URL}/banners`);
     if (!res.ok) throw new Error('Failed to fetch banners');
     const data = await res.json();
     return Array.isArray(data) && data.length > 0 ? data : INITIAL_HERO_SLIDES;
@@ -312,10 +359,11 @@ export async function fetchBanners(): Promise<HeroSlide[]> {
 
 export async function saveBanners(slides: HeroSlide[]): Promise<HeroSlide[]> {
   try {
-    const res = await fetch(`${BASE_URL}/banners`, {
+    const payload = await Promise.all(slides.map(async (slide) => ({ ...slide, image: await persistImage(slide.image) || slide.image })));
+    const res = await apiFetch(`${BASE_URL}/banners`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(slides),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to save banners');
     return await res.json();
@@ -332,7 +380,7 @@ export async function saveBanners(slides: HeroSlide[]): Promise<HeroSlide[]> {
 
 export async function fetchOrders(): Promise<OrderDetails[]> {
   try {
-    const res = await fetch(`${BASE_URL}/orders`);
+    const res = await apiFetch(`${BASE_URL}/orders`);
     if (!res.ok) throw new Error('Failed to fetch orders');
     return await res.json();
   } catch (err) {
@@ -349,7 +397,7 @@ export async function fetchOrders(): Promise<OrderDetails[]> {
 
 export async function fetchOrderByRef(ref: string): Promise<OrderDetails | null> {
   try {
-    const res = await fetch(`${BASE_URL}/orders/${ref}`);
+    const res = await apiFetch(`${BASE_URL}/orders/${ref}`);
     if (!res.ok) throw new Error('Failed to fetch order');
     return await res.json();
   } catch {
@@ -368,7 +416,7 @@ export async function fetchOrderByRef(ref: string): Promise<OrderDetails | null>
 
 export async function postOrder(order: OrderDetails): Promise<OrderDetails> {
   try {
-    const res = await fetch(`${BASE_URL}/orders`, {
+    const res = await apiFetch(`${BASE_URL}/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(order),
@@ -400,7 +448,7 @@ export async function postOrder(order: OrderDetails): Promise<OrderDetails> {
 
 export async function updateOrder(ref: string, updates: Partial<OrderDetails>): Promise<OrderDetails> {
   try {
-    const res = await fetch(`${BASE_URL}/orders/${ref}`, {
+    const res = await apiFetch(`${BASE_URL}/orders/${ref}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -428,7 +476,7 @@ export async function updateOrder(ref: string, updates: Partial<OrderDetails>): 
 
 export async function updateOrderStatus(ref: string, stage: OrderStage): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE_URL}/orders/${ref}/status`, {
+    const res = await apiFetch(`${BASE_URL}/orders/${ref}/status`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ stage }),
@@ -454,7 +502,7 @@ export async function updateOrderStatus(ref: string, stage: OrderStage): Promise
 
 export async function deleteOrder(ref: string): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE_URL}/orders/${ref}`, {
+    const res = await apiFetch(`${BASE_URL}/orders/${ref}`, {
       method: 'DELETE',
     });
     try {
@@ -479,7 +527,7 @@ export async function deleteOrder(ref: string): Promise<boolean> {
 // --- Customer Management API ---
 export async function fetchCustomers(): Promise<Customer[]> {
   try {
-    const res = await fetch(`${BASE_URL}/customers`);
+    const res = await apiFetch(`${BASE_URL}/customers`);
     if (!res.ok) throw new Error('Failed to fetch customers');
     const data = await res.json();
     return Array.isArray(data) && data.length > 0 ? data : INITIAL_CUSTOMERS;
@@ -500,7 +548,7 @@ export async function fetchCustomers(): Promise<Customer[]> {
 
 export async function createCustomer(customer: Partial<Customer>): Promise<Customer> {
   try {
-    const res = await fetch(`${BASE_URL}/customers`, {
+    const res = await apiFetch(`${BASE_URL}/customers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(customer),
@@ -557,7 +605,7 @@ export async function createCustomer(customer: Partial<Customer>): Promise<Custo
 
 export async function updateCustomer(id: string, updates: Partial<Customer>): Promise<Customer> {
   try {
-    const res = await fetch(`${BASE_URL}/customers/${id}`, {
+    const res = await apiFetch(`${BASE_URL}/customers/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -597,7 +645,7 @@ export async function updateCustomer(id: string, updates: Partial<Customer>): Pr
 
 export async function deleteCustomer(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE_URL}/customers/${id}`, {
+    const res = await apiFetch(`${BASE_URL}/customers/${id}`, {
       method: 'DELETE',
     });
     try {
@@ -634,7 +682,7 @@ export async function deleteCustomer(id: string): Promise<boolean> {
 // --- Customer Login API ---
 export async function loginCustomer(email: string, password: string): Promise<{ success: boolean; customer?: Customer; error?: string }> {
   try {
-    const res = await fetch(`${BASE_URL}/auth/customer-login`, {
+    const res = await apiFetch(`${BASE_URL}/auth/customer-login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -663,7 +711,7 @@ export async function loginCustomer(email: string, password: string): Promise<{ 
 // --- OTP Forgot Password API ---
 export async function requestPasswordResetOtp(email: string, role: 'admin' | 'customer' = 'customer'): Promise<{ success: boolean; message: string; error?: string }> {
   try {
-    const res = await fetch(`${BASE_URL}/auth/forgot-password/request-otp`, {
+    const res = await apiFetch(`${BASE_URL}/auth/forgot-password/request-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, role }),
@@ -695,7 +743,7 @@ export async function verifyOtpAndResetPassword(
   role: 'admin' | 'customer' = 'customer'
 ): Promise<{ success: boolean; message: string; error?: string }> {
   try {
-    const res = await fetch(`${BASE_URL}/auth/forgot-password/verify-reset`, {
+    const res = await apiFetch(`${BASE_URL}/auth/forgot-password/verify-reset`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, otp, newPassword, role }),
@@ -733,7 +781,7 @@ export async function verifyOtpAndResetPassword(
 
 export async function fetchStoreSettings(): Promise<StoreSettings | null> {
   try {
-    const res = await fetch(`${BASE_URL}/settings`);
+    const res = await apiFetch(`${BASE_URL}/settings`);
     if (!res.ok) throw new Error('Failed to fetch settings');
     const data = await res.json();
     try {
@@ -755,10 +803,11 @@ export async function fetchStoreSettings(): Promise<StoreSettings | null> {
 
 export async function updateStoreSettings(settings: Partial<StoreSettings>): Promise<StoreSettings> {
   try {
-    const res = await fetch(`${BASE_URL}/settings`, {
+    const payload = { ...settings, logo: await persistImage(settings.logo) || settings.logo };
+    const res = await apiFetch(`${BASE_URL}/settings`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to update settings');
     const data = await res.json();

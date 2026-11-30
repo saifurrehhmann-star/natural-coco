@@ -15,6 +15,15 @@ export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: P
     product.originalPrice && product.originalPrice > product.price
       ? Math.round((1 - product.price / product.originalPrice) * 100)
       : 0;
+  const coverageTag =
+    product.cityVisibility === 'nationwide'
+      ? 'Nationwide'
+      : product.cityVisibility === 'karachi_only'
+        ? 'Karachi'
+        : product.cityVisibility === 'custom'
+          ? 'Selected Cities'
+          : undefined;
+  const hasDuplicateCoverageBadge = product.badge?.trim().toLowerCase() === coverageTag?.toLowerCase();
 
   return (
     <article
@@ -34,7 +43,12 @@ export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: P
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
         />
         <div className="absolute left-2 top-2 flex flex-col gap-1">
-          {product.badge && (
+          {coverageTag && (
+            <span className="chip bg-palm-700/90 px-2.5 py-0.5 text-[10px] uppercase tracking-wide text-cream-50 backdrop-blur">
+              {coverageTag}
+            </span>
+          )}
+          {product.badge && !hasDuplicateCoverageBadge && (
             <span className="chip bg-palm-700/90 px-2.5 py-0.5 text-[10px] uppercase tracking-wide text-cream-50 backdrop-blur">
               {product.badge}
             </span>

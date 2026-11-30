@@ -1,6 +1,18 @@
 {
   "products": [
     {
+      "name": "Tender Young Coconuts",
+      "categoryId": "fresh-coconuts",
+      "price": 2500,
+      "image": "/uploads/3e253d2fb9c9e60380adccfee465d0ee6298ba4dc5ee2a3e1ad0f5557576e4e9.jpg",
+      "description": "Coconuts",
+      "benefits": [],
+      "faqs": [],
+      "cityVisibility": "karachi_only",
+      "inStock": true,
+      "id": "p-1796063440122"
+    },
+    {
       "id": "fc-tender-6",
       "categoryId": "fresh-coconuts",
       "name": "Tender Young Coconuts",
@@ -538,5 +550,15 @@
     "tiktokPixelId": "",
     "customHeadScript": "",
     "trackingEnabled": true
-  }
+  },
+  "admins": [
+    {
+      "id": "admin-97258aee99dae1af",
+      "name": "Store Admin",
+      "email": "admin@naturacoco.pk",
+      "passwordHash": "$2b$12$ns9VOgFc1ZBVUtrZWTynge3VxCx5PEDEqe3n6DJ4QcNWwOROS.c/6",
+      "createdAt": "2026-11-30T18:20:54.318Z",
+      "tokenVersion": 1
+    }
+  ]
 }

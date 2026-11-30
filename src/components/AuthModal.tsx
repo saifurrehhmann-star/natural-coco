@@ -19,14 +19,14 @@ import {
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { Customer } from '@/types';
-import { loginCustomer, createCustomer, requestPasswordResetOtp, verifyOtpAndResetPassword } from '@/api';
+import { loginAdmin, loginCustomer, createCustomer, requestPasswordResetOtp, verifyOtpAndResetPassword } from '@/api';
 import { CITIES } from '@/data';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   isAdminLoggedIn: boolean;
-  onAdminLogin: () => void;
+  onAdminLogin: (token: string) => void;
   onLogout: () => void;
   customerUser?: Customer | null;
   onCustomerLogin?: (cust: Customer) => void;
@@ -84,21 +84,17 @@ export function AuthModal({
   if (!open) return null;
 
   // Handle Admin Sign In
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    const user = adminUsername.trim().toLowerCase();
-    const pass = adminPassword.trim();
-
-    if (
-      (user === 'admin' || user === 'admin@naturacoco.pk' || user === 'saif' || user === 'saif.ur.rehhmann@gmail.com') &&
-      (pass === 'admin123' || pass === 'admin')
-    ) {
-      onAdminLogin();
+    setLoading(true);
+    const result = await loginAdmin(adminUsername.trim(), adminPassword);
+    setLoading(false);
+    if (result.success && result.token) {
+      onAdminLogin(result.token);
       onClose();
     } else {
-      setError('Invalid admin credentials. Please check your username/email and password.');
+      setError(result.error || 'Email or password is incorrect.');
     }
   };
 
@@ -822,13 +818,15 @@ export function AuthModal({
                     <form onSubmit={handleAdminSubmit} className="space-y-4">
                       <div>
                         <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
-                          Admin Username or Email *
+                          Admin Email or Username *
                         </label>
                         <div className="relative">
                           <User size={16} className="absolute left-3.5 top-3.5 text-palm-400" />
                           <input
                             type="text"
                             required
+                            autoComplete="username"
+                            placeholder="admin or admin@naturacoco.pk"
                             value={adminUsername}
                             onChange={(e) => setAdminUsername(e.target.value)}
                             className="checkout-input pl-10 text-base sm:text-xs py-2.5"
@@ -856,6 +854,7 @@ export function AuthModal({
                           <Lock size={16} className="absolute left-3.5 top-3.5 text-palm-400" />
                           <input
                             type={showAdminPassword ? 'text' : 'password'}
+                            autoComplete="current-password"
                             required
                             value={adminPassword}
                             onChange={(e) => setAdminPassword(e.target.value)}
@@ -873,9 +872,10 @@ export function AuthModal({
 
                       <button
                         type="submit"
-                        className="btn-primary w-full py-3 text-xs font-bold shadow-soft flex items-center justify-center gap-2 cursor-pointer"
+                        disabled={loading}
+                        className="btn-primary w-full py-3 text-xs font-bold shadow-soft flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                       >
-                        <span>Sign In to Admin Portal</span>
+                        <span>{loading ? 'Signing In...' : 'Sign In to Admin Portal'}</span>
                         <ArrowRight size={15} />
                       </button>
                     </form>

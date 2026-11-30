@@ -34,8 +34,9 @@ import { AboutSection } from '@/components/AboutSection';
 import { Footer } from '@/components/Footer';
 import { FloatingCartBar } from '@/components/FloatingCartBar';
 import { LocationSelector } from '@/components/LocationSelector';
-import { AdminDashboard } from '@/components/AdminDashboard';
+import { AdminDashboard } from '@/components/admin/AdminDashboard';
 import { AuthModal } from '@/components/AuthModal';
+import { ADMIN_TOKEN_KEY, validateAdminSession } from '@/api';
 
 type Overlay = 'location' | 'product' | 'cart' | 'checkout' | 'confirmation' | 'admin' | 'auth' | null;
 
@@ -82,16 +83,17 @@ export default function App() {
   // Admin authentication state with persistence
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
     try {
-      return localStorage.getItem('natura_admin_auth') === 'true';
+      return !!localStorage.getItem(ADMIN_TOKEN_KEY);
     } catch {
       return false;
     }
   });
 
-  const handleAdminLogin = useCallback(() => {
+  const handleAdminLogin = useCallback((token: string) => {
     setIsAdminLoggedIn(true);
     try {
-      localStorage.setItem('natura_admin_auth', 'true');
+      localStorage.setItem(ADMIN_TOKEN_KEY, token);
+      localStorage.removeItem('natura_admin_auth');
     } catch {
       // LocalStorage might be disabled or full
     }
@@ -101,12 +103,22 @@ export default function App() {
   const handleAdminLogout = useCallback(() => {
     setIsAdminLoggedIn(false);
     try {
+      localStorage.removeItem(ADMIN_TOKEN_KEY);
       localStorage.removeItem('natura_admin_auth');
     } catch {
       // LocalStorage might be disabled
     }
     setOverlay(null);
   }, []);
+
+  useEffect(() => {
+    if (!isAdminLoggedIn) return;
+    let active = true;
+    void validateAdminSession().then((valid) => {
+      if (active && !valid) handleAdminLogout();
+    });
+    return () => { active = false; };
+  }, [handleAdminLogout, isAdminLoggedIn]);
 
   // force the city selector open on first load if no city chosen
   const needsLocation = !location.coverage || (location.coverage === 'karachi' && !location.deliveryArea);

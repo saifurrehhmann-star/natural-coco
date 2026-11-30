@@ -4,12 +4,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
+import bcrypt from 'bcryptjs';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { INITIAL_PRODUCTS, INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './src/seedData.ts';
 import { CATEGORIES, BRAND, PICKUP_LOCATIONS } from './src/data.ts';
 import type { OrderDetails, Category, Customer, StoreSettings } from './src/types.ts';
+import { migrateImageDataUrls, saveImageDataUrl } from './server/images.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function loadEnvironmentFile() {
+  const file = path.join(__dirname, '.env');
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!match || match[1] in process.env) continue;
+    const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    process.env[match[1]] = value;
+  }
+}
+
+loadEnvironmentFile();
 
 const app = express();
 const PORT = 3000;
@@ -17,9 +33,16 @@ const PORT = 3000;
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
 
 const DATA_DIR = path.join(__dirname, 'data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
+const UPLOAD_DIR = path.join(__dirname, 'public', 'uploads');
 
 // In-memory OTP cache for password resets (email -> { otp, expiresAt, role })
 const otpStore = new Map<string, { otp: string; expiresAt: number; role: 'admin' | 'customer' }>();
@@ -75,6 +98,23 @@ interface StoreData {
   customers: Customer[];
   orders: OrderDetails[];
   settings?: StoreSettings;
+  admins?: AdminAccount[];
+}
+
+interface AdminAccount {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+  tokenVersion?: number;
+}
+
+interface AdminSessionPayload {
+  sub: string;
+  email: string;
+  exp: number;
+  ver: number;
 }
 
 const DEFAULT_SETTINGS: StoreSettings = {
@@ -124,6 +164,7 @@ function loadStore(): StoreData {
       customers: loadedCustomers,
       orders: parsed.orders || [],
       settings: parsed.settings ? { ...DEFAULT_SETTINGS, ...parsed.settings } : DEFAULT_SETTINGS,
+      admins: Array.isArray(parsed.admins) ? parsed.admins : [],
     };
   } catch (err) {
     console.error('Error loading store, using defaults', err);
@@ -134,6 +175,7 @@ function loadStore(): StoreData {
       customers: [],
       orders: [],
       settings: DEFAULT_SETTINGS,
+      admins: [],
     };
   }
 }
@@ -157,12 +199,160 @@ function saveStore(data: StoreData) {
 }
 
 let store = loadStore();
+const adminTokenSecret = process.env.ADMIN_TOKEN_SECRET || randomBytes(48).toString('base64url');
+const imageMigration = migrateImageDataUrls(store, UPLOAD_DIR);
+if (imageMigration.changed) {
+  store = imageMigration.value as StoreData;
+  saveStore(store);
+  console.log('Migrated Base64 images to public/uploads.');
+}
+
+function ensureAdminSetup() {
+  let changed = false;
+  if (!store.admins?.length) {
+    const email = (process.env.ADMIN_EMAIL || 'admin@naturacoco.pk').trim().toLowerCase();
+    const generatedPassword = !process.env.ADMIN_INITIAL_PASSWORD;
+    if (generatedPassword && process.env.NODE_ENV === 'production') {
+      throw new Error('Set ADMIN_INITIAL_PASSWORD before starting production for the first time.');
+    }
+    if (!generatedPassword && process.env.ADMIN_INITIAL_PASSWORD!.length < 14) {
+      throw new Error('ADMIN_INITIAL_PASSWORD must be at least 14 characters.');
+    }
+    const password = process.env.ADMIN_INITIAL_PASSWORD || randomBytes(24).toString('base64url');
+    store.admins = [{
+      id: 'admin-' + randomBytes(8).toString('hex'),
+      name: 'Store Admin',
+      email,
+      passwordHash: bcrypt.hashSync(password, 12),
+      createdAt: new Date().toISOString(),
+      tokenVersion: 0,
+    }];
+    changed = true;
+    if (generatedPassword) {
+      console.log(`Initial admin account: ${email}`);
+      console.log(`One-time initial admin password: ${password}`);
+      console.log('Save this password securely. It will not be shown again.');
+    }
+  }
+  if (changed) saveStore(store);
+}
+
+ensureAdminSetup();
+
+function issueAdminToken(admin: AdminAccount) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload: AdminSessionPayload = { sub: admin.id, email: admin.email, exp: now + 12 * 60 * 60, ver: admin.tokenVersion || 0 };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', adminTokenSecret).update(encoded).digest('base64url');
+  return `${encoded}.${signature}`;
+}
+
+function verifyAdminToken(token: string): AdminSessionPayload | null {
+  const [encoded, suppliedSignature, extra] = token.split('.');
+  if (!encoded || !suppliedSignature || extra) return null;
+  const expectedSignature = createHmac('sha256', adminTokenSecret).update(encoded).digest();
+  let actualSignature: Buffer;
+  try { actualSignature = Buffer.from(suppliedSignature, 'base64url'); } catch { return null; }
+  if (actualSignature.length !== expectedSignature.length || !timingSafeEqual(actualSignature, expectedSignature)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as AdminSessionPayload;
+    if (!payload.sub || !payload.email || !Number.isFinite(payload.exp) || payload.exp <= Date.now() / 1000) return null;
+    if (!store.admins?.some((admin) => admin.id === payload.sub && admin.email === payload.email && (admin.tokenVersion || 0) === payload.ver)) return null;
+    return payload;
+  } catch { return null; }
+}
+
+function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const authorization = req.get('authorization') || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  const session = verifyAdminToken(token);
+  if (!session) return res.status(401).json({ error: 'Admin sign-in required. Please sign in again.' });
+  next();
+}
+
+const adminLoginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 // --- API ROUTES ---
 
+app.post('/api/auth/admin-login', async (req, res) => {
+  const address = req.ip || 'unknown';
+  const now = Date.now();
+  const attempts = adminLoginAttempts.get(address);
+  if (attempts && attempts.resetAt > now && attempts.count >= 10) {
+    return res.status(429).json({ error: 'Too many sign-in attempts. Try again in 15 minutes.' });
+  }
+  if (!attempts || attempts.resetAt <= now) adminLoginAttempts.set(address, { count: 0, resetAt: now + 15 * 60 * 1000 });
+
+  const login = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const admin = login === 'admin' && store.admins?.length === 1
+    ? store.admins[0]
+    : store.admins?.find((candidate) => candidate.email === login);
+  if (!admin || !await bcrypt.compare(password, admin.passwordHash)) {
+    const current = adminLoginAttempts.get(address)!;
+    current.count += 1;
+    return res.status(401).json({ error: 'Email or password is incorrect.' });
+  }
+  adminLoginAttempts.delete(address);
+  res.json({
+    success: true,
+    token: issueAdminToken(admin),
+    admin: { id: admin.id, name: admin.name, email: admin.email },
+  });
+});
+
+app.get('/api/auth/admin-session', requireAdmin, (req, res) => {
+  const token = (req.get('authorization') || '').slice(7);
+  const session = verifyAdminToken(token)!;
+  const admin = store.admins?.find((candidate) => candidate.id === session.sub);
+  res.json({ valid: true, admin: admin ? { id: admin.id, name: admin.name, email: admin.email } : null });
+});
+
+app.get('/api/admins', requireAdmin, (_req, res) => {
+  res.json((store.admins || []).map(({ id, name, email, createdAt }) => ({ id, name, email, createdAt })));
+});
+
+app.post('/api/admins', requireAdmin, async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const name = String(req.body.name || 'Store Admin').trim();
+  if (!email.includes('@') || password.length < 14) {
+    return res.status(400).json({ error: 'Provide a valid email and a password of at least 14 characters.' });
+  }
+  if (store.admins?.some((admin) => admin.email === email)) {
+    return res.status(409).json({ error: 'An admin account already exists for this email.' });
+  }
+  const admin: AdminAccount = {
+    id: 'admin-' + randomBytes(8).toString('hex'),
+    name,
+    email,
+    passwordHash: await bcrypt.hash(password, 12),
+    createdAt: new Date().toISOString(),
+    tokenVersion: 0,
+  };
+  store.admins = [...(store.admins || []), admin];
+  saveStore(store);
+  res.status(201).json({ id: admin.id, name: admin.name, email: admin.email, createdAt: admin.createdAt });
+});
+
 // Health Check
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '1y', immutable: true }));
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: Date.now() });
+});
+
+app.post('/api/uploads', requireAdmin, (req, res) => {
+  try {
+    const dataUrl = String(req.body.dataUrl || '');
+    if (!dataUrl) return res.status(400).json({ error: 'Image data is required.' });
+    const url = saveImageDataUrl(dataUrl, UPLOAD_DIR);
+    if (url === dataUrl) return res.status(400).json({ error: 'Please upload an image file.' });
+    return res.status(201).json({ url });
+  } catch (err) {
+    const status = err instanceof RangeError ? 413 : 400;
+    return res.status(status).json({ error: err instanceof Error ? err.message : 'Image upload failed.' });
+  }
 });
 
 // Store Settings
@@ -170,8 +360,10 @@ app.get('/api/settings', (_req, res) => {
   res.json(store.settings || DEFAULT_SETTINGS);
 });
 
-app.put('/api/settings', (req, res) => {
-  store.settings = { ...(store.settings || DEFAULT_SETTINGS), ...req.body };
+app.put('/api/settings', requireAdmin, (req, res) => {
+  const updates = { ...req.body };
+  if (typeof updates.logo === 'string') updates.logo = saveImageDataUrl(updates.logo, UPLOAD_DIR);
+  store.settings = { ...(store.settings || DEFAULT_SETTINGS), ...updates };
   saveStore(store);
   res.json(store.settings);
 });
@@ -181,8 +373,9 @@ app.get('/api/categories', (_req, res) => {
   res.json(store.categories);
 });
 
-app.post('/api/categories', (req, res) => {
+app.post('/api/categories', requireAdmin, (req, res) => {
   const cat = req.body;
+  if (typeof cat.emoji === 'string') cat.emoji = saveImageDataUrl(cat.emoji, UPLOAD_DIR);
   if (!cat.id) {
     cat.id = cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || ('cat-' + Date.now());
   }
@@ -195,27 +388,32 @@ app.post('/api/categories', (req, res) => {
   res.status(201).json(cat);
 });
 
-app.put('/api/categories', (req, res) => {
+app.put('/api/categories', requireAdmin, (req, res) => {
   if (Array.isArray(req.body)) {
-    store.categories = req.body;
+    store.categories = req.body.map((category) => ({
+      ...category,
+      emoji: typeof category.emoji === 'string' ? saveImageDataUrl(category.emoji, UPLOAD_DIR) : category.emoji,
+    }));
     saveStore(store);
     return res.json(store.categories);
   }
   res.status(400).json({ error: 'Expected array of categories' });
 });
 
-app.put('/api/categories/:id', (req, res) => {
+app.put('/api/categories/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   const index = store.categories.findIndex((c) => c.id === id);
   if (index === -1) {
     return res.status(404).json({ error: 'Category not found' });
   }
-  store.categories[index] = { ...store.categories[index], ...req.body, id };
+  const updates = { ...req.body };
+  if (typeof updates.emoji === 'string') updates.emoji = saveImageDataUrl(updates.emoji, UPLOAD_DIR);
+  store.categories[index] = { ...store.categories[index], ...updates, id };
   saveStore(store);
   res.json(store.categories[index]);
 });
 
-app.delete('/api/categories/:id', (req, res) => {
+app.delete('/api/categories/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   store.categories = store.categories.filter((c) => c.id !== id);
   // Reassign any products in this deleted category to 'no-category' so they are not orphaned
@@ -236,8 +434,9 @@ app.get('/api/products', (_req, res) => {
   res.json(store.products);
 });
 
-app.post('/api/products', (req, res) => {
+app.post('/api/products', requireAdmin, (req, res) => {
   const newProduct = req.body;
+  if (typeof newProduct.image === 'string') newProduct.image = saveImageDataUrl(newProduct.image, UPLOAD_DIR);
   if (!newProduct.id) {
     newProduct.id = 'p-' + Date.now();
   }
@@ -252,18 +451,20 @@ app.post('/api/products', (req, res) => {
   res.status(201).json(newProduct);
 });
 
-app.put('/api/products/:id', (req, res) => {
+app.put('/api/products/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   const index = store.products.findIndex((p) => p.id === id);
   if (index === -1) {
     return res.status(404).json({ error: 'Product not found' });
   }
-  store.products[index] = { ...store.products[index], ...req.body, id };
+  const updates = { ...req.body };
+  if (typeof updates.image === 'string') updates.image = saveImageDataUrl(updates.image, UPLOAD_DIR);
+  store.products[index] = { ...store.products[index], ...updates, id };
   saveStore(store);
   res.json(store.products[index]);
 });
 
-app.delete('/api/products/:id', (req, res) => {
+app.delete('/api/products/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   store.products = store.products.filter((p) => p.id !== id);
   saveStore(store);
@@ -275,32 +476,37 @@ app.get('/api/banners', (_req, res) => {
   res.json(store.banners);
 });
 
-app.put('/api/banners', (req, res) => {
+app.put('/api/banners', requireAdmin, (req, res) => {
   if (Array.isArray(req.body)) {
-    store.banners = req.body;
+    store.banners = req.body.map((slide) => ({
+      ...slide,
+      image: typeof slide.image === 'string' ? saveImageDataUrl(slide.image, UPLOAD_DIR) : slide.image,
+    }));
     saveStore(store);
     return res.json(store.banners);
   }
   res.status(400).json({ error: 'Expected array of slides' });
 });
 
-app.put('/api/banners/:id', (req, res) => {
+app.put('/api/banners/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   const index = store.banners.findIndex((b) => b.id === id);
   if (index === -1) {
     return res.status(404).json({ error: 'Banner not found' });
   }
-  store.banners[index] = { ...store.banners[index], ...req.body, id };
+  const updates = { ...req.body };
+  if (typeof updates.image === 'string') updates.image = saveImageDataUrl(updates.image, UPLOAD_DIR);
+  store.banners[index] = { ...store.banners[index], ...updates, id };
   saveStore(store);
   res.json(store.banners[index]);
 });
 
 // Orders
-app.get('/api/orders', (_req, res) => {
+app.get('/api/orders', requireAdmin, (_req, res) => {
   res.json(store.orders);
 });
 
-app.get('/api/orders/:ref', (req, res) => {
+app.get('/api/orders/:ref', requireAdmin, (req, res) => {
   const ref = req.params.ref;
   const order = store.orders.find((o) => o.ref === ref);
   if (!order) {
@@ -311,6 +517,12 @@ app.get('/api/orders/:ref', (req, res) => {
 
 app.post('/api/orders', (req, res) => {
   const order = req.body;
+  if (Array.isArray(order.items)) {
+    order.items = order.items.map((item: { image?: string }) => ({
+      ...item,
+      image: typeof item.image === 'string' ? saveImageDataUrl(item.image, UPLOAD_DIR) : item.image,
+    }));
+  }
   if (!order.ref) {
     order.ref = 'NC-' + Math.floor(100000 + Math.random() * 900000);
   }
@@ -352,7 +564,7 @@ app.post('/api/orders', (req, res) => {
   res.status(201).json(order);
 });
 
-app.put('/api/orders/:ref', (req, res) => {
+app.put('/api/orders/:ref', requireAdmin, (req, res) => {
   const ref = req.params.ref;
   const index = store.orders.findIndex((o) => o.ref === ref);
   if (index === -1) {
@@ -363,7 +575,7 @@ app.put('/api/orders/:ref', (req, res) => {
   res.json(store.orders[index]);
 });
 
-app.put('/api/orders/:ref/status', (req, res) => {
+app.put('/api/orders/:ref/status', requireAdmin, (req, res) => {
   const ref = req.params.ref;
   const { stage } = req.body;
   const index = store.orders.findIndex((o) => o.ref === ref);
@@ -375,7 +587,7 @@ app.put('/api/orders/:ref/status', (req, res) => {
   res.json(store.orders[index]);
 });
 
-app.delete('/api/orders/:ref', (req, res) => {
+app.delete('/api/orders/:ref', requireAdmin, (req, res) => {
   const ref = req.params.ref;
   store.orders = store.orders.filter((o) => o.ref !== ref);
   saveStore(store);
@@ -383,7 +595,7 @@ app.delete('/api/orders/:ref', (req, res) => {
 });
 
 // --- Customers API ---
-app.get('/api/customers', (_req, res) => {
+app.get('/api/customers', requireAdmin, (_req, res) => {
   res.json(store.customers);
 });
 
@@ -421,7 +633,7 @@ app.post('/api/customers', (req, res) => {
   res.status(201).json(customer);
 });
 
-app.put('/api/customers/:id', (req, res) => {
+app.put('/api/customers/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   const index = store.customers.findIndex((c) => c.id === id);
   if (index === -1) {
@@ -437,7 +649,7 @@ app.put('/api/customers/:id', (req, res) => {
   res.json(store.customers[index]);
 });
 
-app.delete('/api/customers/:id', (req, res) => {
+app.delete('/api/customers/:id', requireAdmin, (req, res) => {
   const id = req.params.id;
   store.customers = store.customers.filter((c) => c.id !== id);
   saveStore(store);
@@ -488,7 +700,7 @@ app.post('/api/auth/forgot-password/request-otp', async (req, res) => {
   const normalizedEmail = email.trim().toLowerCase();
 
   if (role === 'admin') {
-    const validAdminEmails = ['admin@naturacoco.pk', 'saif.ur.rehhmann@gmail.com', 'admin'];
+    const validAdminEmails = (store.admins || []).map((admin) => admin.email);
     if (!validAdminEmails.includes(normalizedEmail)) {
       return res.status(404).json({ error: 'No admin account found with this email address.' });
     }
@@ -515,7 +727,7 @@ app.post('/api/auth/forgot-password/request-otp', async (req, res) => {
   });
 });
 
-app.post('/api/auth/forgot-password/verify-reset', (req, res) => {
+app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
   const { email, otp, newPassword, role } = req.body;
   if (!email || !otp || !newPassword) {
     return res.status(400).json({ error: 'Email, OTP code, and new password are required.' });
@@ -539,7 +751,11 @@ app.post('/api/auth/forgot-password/verify-reset', (req, res) => {
 
   // OTP is valid, update password
   if (role === 'admin' || cached.role === 'admin') {
-    // Admin password reset
+    const admin = store.admins?.find((candidate) => candidate.email === normalizedEmail);
+    if (!admin) return res.status(404).json({ error: 'Admin account not found.' });
+    admin.passwordHash = await bcrypt.hash(String(newPassword).trim(), 12);
+    admin.tokenVersion = (admin.tokenVersion || 0) + 1;
+    saveStore(store);
     otpStore.delete(normalizedEmail);
     return res.json({ success: true, message: 'Admin password has been reset successfully!' });
   } else {
@@ -555,13 +771,14 @@ app.post('/api/auth/forgot-password/verify-reset', (req, res) => {
 });
 
 // Reset Store
-app.post('/api/reset', (_req, res) => {
+app.post('/api/reset', requireAdmin, (_req, res) => {
   store = {
     products: INITIAL_PRODUCTS,
     banners: INITIAL_HERO_SLIDES,
     categories: CATEGORIES,
     customers: INITIAL_CUSTOMERS,
     orders: [],
+    admins: store.admins,
   };
   saveStore(store);
   res.json({ success: true, message: 'Store reset to defaults' });
@@ -596,7 +813,8 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`> Natura Coco Fullstack Server running on http://0.0.0.0:${PORT}`);
+    // 0.0.0.0 is the bind address, not a useful browser URL on many systems.
+    console.log(`> Natura Coco Fullstack Server running on http://localhost:${PORT}`);
   });
 }
 
