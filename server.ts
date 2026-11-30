@@ -1,3 +1,4 @@
+import './server/env.ts';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -10,25 +11,13 @@ import { INITIAL_PRODUCTS, INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './src/
 import { CATEGORIES, BRAND, PICKUP_LOCATIONS } from './src/data.ts';
 import type { OrderDetails, Category, Customer, StoreSettings } from './src/types.ts';
 import { migrateImageDataUrls, saveImageDataUrl } from './server/images.ts';
+import { cloudStoreEnabled, readCloudStore, uploadImageDataUrl, writeCloudStore } from './server/cloudStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-function loadEnvironmentFile() {
-  const file = path.join(__dirname, '.env');
-  if (!fs.existsSync(file)) return;
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (!match || match[1] in process.env) continue;
-    const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
-    process.env[match[1]] = value;
-  }
-}
-
-loadEnvironmentFile();
-
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
@@ -181,6 +170,11 @@ function loadStore(): StoreData {
 }
 
 function saveStore(data: StoreData) {
+  if (cloudStoreEnabled) {
+    const snapshot = JSON.parse(JSON.stringify(data)) as StoreData;
+    pendingCloudWrite = pendingCloudWrite.catch(() => undefined).then(() => writeCloudStore(snapshot));
+    return;
+  }
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -200,11 +194,14 @@ function saveStore(data: StoreData) {
 
 let store = loadStore();
 const adminTokenSecret = process.env.ADMIN_TOKEN_SECRET || randomBytes(48).toString('base64url');
-const imageMigration = migrateImageDataUrls(store, UPLOAD_DIR);
-if (imageMigration.changed) {
-  store = imageMigration.value as StoreData;
-  saveStore(store);
-  console.log('Migrated Base64 images to public/uploads.');
+let pendingCloudWrite: Promise<void> = Promise.resolve();
+if (!cloudStoreEnabled) {
+  const imageMigration = migrateImageDataUrls(store, UPLOAD_DIR);
+  if (imageMigration.changed) {
+    store = imageMigration.value as StoreData;
+    saveStore(store);
+    console.log('Migrated Base64 images to public/uploads.');
+  }
 }
 
 function ensureAdminSetup() {
@@ -237,7 +234,57 @@ function ensureAdminSetup() {
   if (changed) saveStore(store);
 }
 
-ensureAdminSetup();
+async function persistImage(value: string): Promise<string> {
+  if (!value.startsWith('data:image/')) return value;
+  return cloudStoreEnabled ? uploadImageDataUrl(value) : saveImageDataUrl(value, UPLOAD_DIR);
+}
+
+if (!process.env.VERCEL && !cloudStoreEnabled) ensureAdminSetup();
+
+app.use('/api', async (req, res, next) => {
+  if (!process.env.VERCEL && !cloudStoreEnabled) return next();
+  if (!cloudStoreEnabled) {
+    return res.status(503).json({ error: 'Backend database is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.' });
+  }
+  if (!process.env.ADMIN_TOKEN_SECRET || process.env.ADMIN_TOKEN_SECRET.length < 32) {
+    return res.status(503).json({ error: 'Admin token signing secret is not configured.' });
+  }
+
+  try {
+    await pendingCloudWrite;
+    const current = await readCloudStore<StoreData>();
+    if (current) {
+      store = current;
+      if (!store.admins?.length) ensureAdminSetup();
+    } else {
+      if (!process.env.ADMIN_INITIAL_PASSWORD || process.env.ADMIN_INITIAL_PASSWORD.length < 14) {
+        return res.status(503).json({ error: 'Set ADMIN_INITIAL_PASSWORD (14+ characters) before first backend use.' });
+      }
+      store = loadStore();
+      // Never bootstrap production with a development password hash from the local JSON file.
+      store.admins = [];
+      ensureAdminSetup();
+      await pendingCloudWrite;
+    }
+
+    const sendJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      const write = pendingCloudWrite;
+      void write.then(() => sendJson(body)).catch((error) => {
+        console.error('Cloud store write failed:', error);
+        if (!res.headersSent) {
+          res.status(500);
+          sendJson({ error: 'Could not save data. Please retry.' });
+        }
+      });
+      return res;
+    }) as typeof res.json;
+    next();
+  } catch (error) {
+    console.error('Cloud store unavailable:', error);
+    res.status(503).json({ error: 'Persistent backend is temporarily unavailable.' });
+  }
+});
 
 function issueAdminToken(admin: AdminAccount) {
   const now = Math.floor(Date.now() / 1000);
@@ -342,11 +389,11 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: Date.now() });
 });
 
-app.post('/api/uploads', requireAdmin, (req, res) => {
+app.post('/api/uploads', requireAdmin, async (req, res) => {
   try {
     const dataUrl = String(req.body.dataUrl || '');
     if (!dataUrl) return res.status(400).json({ error: 'Image data is required.' });
-    const url = saveImageDataUrl(dataUrl, UPLOAD_DIR);
+    const url = await persistImage(dataUrl);
     if (url === dataUrl) return res.status(400).json({ error: 'Please upload an image file.' });
     return res.status(201).json({ url });
   } catch (err) {
@@ -360,9 +407,9 @@ app.get('/api/settings', (_req, res) => {
   res.json(store.settings || DEFAULT_SETTINGS);
 });
 
-app.put('/api/settings', requireAdmin, (req, res) => {
+app.put('/api/settings', requireAdmin, async (req, res) => {
   const updates = { ...req.body };
-  if (typeof updates.logo === 'string') updates.logo = saveImageDataUrl(updates.logo, UPLOAD_DIR);
+  if (typeof updates.logo === 'string') updates.logo = await persistImage(updates.logo);
   store.settings = { ...(store.settings || DEFAULT_SETTINGS), ...updates };
   saveStore(store);
   res.json(store.settings);
@@ -373,9 +420,9 @@ app.get('/api/categories', (_req, res) => {
   res.json(store.categories);
 });
 
-app.post('/api/categories', requireAdmin, (req, res) => {
+app.post('/api/categories', requireAdmin, async (req, res) => {
   const cat = req.body;
-  if (typeof cat.emoji === 'string') cat.emoji = saveImageDataUrl(cat.emoji, UPLOAD_DIR);
+  if (typeof cat.emoji === 'string') cat.emoji = await persistImage(cat.emoji);
   if (!cat.id) {
     cat.id = cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || ('cat-' + Date.now());
   }
@@ -388,26 +435,26 @@ app.post('/api/categories', requireAdmin, (req, res) => {
   res.status(201).json(cat);
 });
 
-app.put('/api/categories', requireAdmin, (req, res) => {
+app.put('/api/categories', requireAdmin, async (req, res) => {
   if (Array.isArray(req.body)) {
-    store.categories = req.body.map((category) => ({
+    store.categories = await Promise.all(req.body.map(async (category) => ({
       ...category,
-      emoji: typeof category.emoji === 'string' ? saveImageDataUrl(category.emoji, UPLOAD_DIR) : category.emoji,
-    }));
+      emoji: typeof category.emoji === 'string' ? await persistImage(category.emoji) : category.emoji,
+    })));
     saveStore(store);
     return res.json(store.categories);
   }
   res.status(400).json({ error: 'Expected array of categories' });
 });
 
-app.put('/api/categories/:id', requireAdmin, (req, res) => {
+app.put('/api/categories/:id', requireAdmin, async (req, res) => {
   const id = req.params.id;
   const index = store.categories.findIndex((c) => c.id === id);
   if (index === -1) {
     return res.status(404).json({ error: 'Category not found' });
   }
   const updates = { ...req.body };
-  if (typeof updates.emoji === 'string') updates.emoji = saveImageDataUrl(updates.emoji, UPLOAD_DIR);
+  if (typeof updates.emoji === 'string') updates.emoji = await persistImage(updates.emoji);
   store.categories[index] = { ...store.categories[index], ...updates, id };
   saveStore(store);
   res.json(store.categories[index]);
@@ -434,9 +481,9 @@ app.get('/api/products', (_req, res) => {
   res.json(store.products);
 });
 
-app.post('/api/products', requireAdmin, (req, res) => {
+app.post('/api/products', requireAdmin, async (req, res) => {
   const newProduct = req.body;
-  if (typeof newProduct.image === 'string') newProduct.image = saveImageDataUrl(newProduct.image, UPLOAD_DIR);
+  if (typeof newProduct.image === 'string') newProduct.image = await persistImage(newProduct.image);
   if (!newProduct.id) {
     newProduct.id = 'p-' + Date.now();
   }
@@ -451,14 +498,14 @@ app.post('/api/products', requireAdmin, (req, res) => {
   res.status(201).json(newProduct);
 });
 
-app.put('/api/products/:id', requireAdmin, (req, res) => {
+app.put('/api/products/:id', requireAdmin, async (req, res) => {
   const id = req.params.id;
   const index = store.products.findIndex((p) => p.id === id);
   if (index === -1) {
     return res.status(404).json({ error: 'Product not found' });
   }
   const updates = { ...req.body };
-  if (typeof updates.image === 'string') updates.image = saveImageDataUrl(updates.image, UPLOAD_DIR);
+  if (typeof updates.image === 'string') updates.image = await persistImage(updates.image);
   store.products[index] = { ...store.products[index], ...updates, id };
   saveStore(store);
   res.json(store.products[index]);
@@ -476,26 +523,26 @@ app.get('/api/banners', (_req, res) => {
   res.json(store.banners);
 });
 
-app.put('/api/banners', requireAdmin, (req, res) => {
+app.put('/api/banners', requireAdmin, async (req, res) => {
   if (Array.isArray(req.body)) {
-    store.banners = req.body.map((slide) => ({
+    store.banners = await Promise.all(req.body.map(async (slide) => ({
       ...slide,
-      image: typeof slide.image === 'string' ? saveImageDataUrl(slide.image, UPLOAD_DIR) : slide.image,
-    }));
+      image: typeof slide.image === 'string' ? await persistImage(slide.image) : slide.image,
+    })));
     saveStore(store);
     return res.json(store.banners);
   }
   res.status(400).json({ error: 'Expected array of slides' });
 });
 
-app.put('/api/banners/:id', requireAdmin, (req, res) => {
+app.put('/api/banners/:id', requireAdmin, async (req, res) => {
   const id = req.params.id;
   const index = store.banners.findIndex((b) => b.id === id);
   if (index === -1) {
     return res.status(404).json({ error: 'Banner not found' });
   }
   const updates = { ...req.body };
-  if (typeof updates.image === 'string') updates.image = saveImageDataUrl(updates.image, UPLOAD_DIR);
+  if (typeof updates.image === 'string') updates.image = await persistImage(updates.image);
   store.banners[index] = { ...store.banners[index], ...updates, id };
   saveStore(store);
   res.json(store.banners[index]);
@@ -515,13 +562,13 @@ app.get('/api/orders/:ref', requireAdmin, (req, res) => {
   res.json(order);
 });
 
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   const order = req.body;
   if (Array.isArray(order.items)) {
-    order.items = order.items.map((item: { image?: string }) => ({
+    order.items = await Promise.all(order.items.map(async (item: { image?: string }) => ({
       ...item,
-      image: typeof item.image === 'string' ? saveImageDataUrl(item.image, UPLOAD_DIR) : item.image,
-    }));
+      image: typeof item.image === 'string' ? await persistImage(item.image) : item.image,
+    })));
   }
   if (!order.ref) {
     order.ref = 'NC-' + Math.floor(100000 + Math.random() * 900000);
@@ -818,4 +865,6 @@ async function startServer() {
   });
 }
 
-startServer();
+export default app;
+
+if (!process.env.VERCEL) startServer();
