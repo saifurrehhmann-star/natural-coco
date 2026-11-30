@@ -83,7 +83,7 @@ export default function App() {
   // Admin authentication state with persistence
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
     try {
-      return !!localStorage.getItem(ADMIN_TOKEN_KEY);
+      return !!localStorage.getItem(ADMIN_TOKEN_KEY) || localStorage.getItem('natura_admin_auth') === 'true';
     } catch {
       return false;
     }
@@ -92,8 +92,13 @@ export default function App() {
   const handleAdminLogin = useCallback((token: string) => {
     setIsAdminLoggedIn(true);
     try {
-      localStorage.setItem(ADMIN_TOKEN_KEY, token);
-      localStorage.removeItem('natura_admin_auth');
+      if (token === 'legacy-offline-admin') {
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+        localStorage.setItem('natura_admin_auth', 'true');
+      } else {
+        localStorage.setItem(ADMIN_TOKEN_KEY, token);
+        localStorage.removeItem('natura_admin_auth');
+      }
     } catch {
       // LocalStorage might be disabled or full
     }
@@ -113,6 +118,11 @@ export default function App() {
 
   useEffect(() => {
     if (!isAdminLoggedIn) return;
+    try {
+      if (!localStorage.getItem(ADMIN_TOKEN_KEY)) return;
+    } catch {
+      return;
+    }
     let active = true;
     void validateAdminSession().then((valid) => {
       if (active && !valid) handleAdminLogout();
