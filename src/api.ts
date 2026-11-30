@@ -95,7 +95,8 @@ function queueProductUpsert(product: Product) {
   pending.upserts = [...pending.upserts.filter((item) => item.id !== product.id), product];
   writePendingProducts(pending);
   const cache = readProductCache();
-  writeProductCache([product, ...cache.filter((item) => item.id !== product.id)]);
+  const catalog = cache.length ? cache : INITIAL_PRODUCTS;
+  writeProductCache([product, ...catalog.filter((item) => item.id !== product.id)]);
 }
 
 function updateProductCache(id: string, update: (products: Product[]) => Product[]) {
