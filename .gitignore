@@ -21,3 +21,8 @@ dist-ssr
 *.sln
 *.sw?
 .env
+/data/store.json
+/data/store.backup.json
+/data/store.pre-migration.backup.json
+/powershell
+/server.before-product-cleanup.ts

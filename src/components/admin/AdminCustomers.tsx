@@ -180,12 +180,7 @@ export function AdminCustomers({ context }: AdminPanelProps) {
                                 <Phone size={12} className="text-palm-500 shrink-0" />
                                 <span>{c.phone}</span>
                               </a>
-                              <div className="flex items-center gap-1 text-[11px] text-palm-600">
-                                <Lock size={11} className="text-palm-400" />
-                                <code className="bg-palm-100 text-palm-800 font-mono font-bold px-1.5 py-0.5 rounded text-[10px] select-all">
-                                  {c.password || '123456'}
-                                </code>
-                              </div>
+
                             </div>
                             <div className="flex items-center gap-1.5 text-palm-700 text-[11px] break-all">
                               <Mail size={12} className="text-palm-400 shrink-0" />
@@ -305,10 +300,7 @@ export function AdminCustomers({ context }: AdminPanelProps) {
                                     <Mail size={12} className="text-palm-400" />
                                     <span>{c.email}</span>
                                   </div>
-                                  <div className="flex items-center gap-1.5 text-palm-600 text-[11px] pt-0.5">
-                                    <Lock size={11} className="text-palm-400" />
-                                    <span>Password: <code className="bg-palm-100 text-palm-800 font-mono font-bold px-1.5 py-0.5 rounded text-[10px] select-all">{c.password || '123456'}</code></span>
-                                  </div>
+
                                 </div>
                               </td>
 

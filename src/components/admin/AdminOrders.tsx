@@ -184,16 +184,39 @@ export function AdminOrders({ context }: AdminPanelProps) {
                         </div>
 
                         <div>
-                          <span className="font-bold text-palm-500 uppercase tracking-wider block">Items Ordered</span>
-                          <div className="mt-1 space-y-1">
-                            {o.items.map((item, idx) => (
-                              <div key={idx} className="flex justify-between text-palm-800">
-                                <span>{item.quantity}x {item.name}</span>
-                                <span className="font-bold">{rs(item.basePrice * item.quantity)}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+  <span className="font-bold text-palm-500 uppercase tracking-wider block">
+    Items Ordered
+  </span>
+
+  <div className="mt-2 space-y-3">
+    {o.items.map((item, idx) => (
+      <div key={idx} className="flex items-center gap-3">
+        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-palm-100 bg-palm-50">
+          {item.image ? (
+            <img
+              src={item.image}
+              alt={item.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center">
+              <ShoppingBag size={20} className="text-palm-300" />
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="font-bold text-palm-900">{item.name}</p>
+          <p className="text-palm-500">Quantity: {item.quantity}</p>
+        </div>
+
+        <span className="shrink-0 font-bold text-palm-800">
+          {rs(item.basePrice * item.quantity)}
+        </span>
+      </div>
+    ))}
+  </div>
+</div>
 
                         <div>
                           <span className="font-bold text-palm-500 uppercase tracking-wider block">Total & Payment</span>
