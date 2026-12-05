@@ -719,29 +719,32 @@ export async function loginCustomer(email: string, password: string): Promise<{ 
 }
 
 // --- OTP Forgot Password API ---
-export async function requestPasswordResetOtp(email: string, role: 'admin' | 'customer' = 'customer'): Promise<{ success: boolean; message: string; error?: string }> {
+export async function requestPasswordResetOtp(
+  email: string,
+  role: 'admin' | 'customer' = 'customer'
+): Promise<{ success: boolean; message: string; error?: string }> {
   try {
     const res = await apiFetch(`${BASE_URL}/auth/forgot-password/request-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, role }),
     });
+
     const data = await res.json();
+
     if (!res.ok) {
-      return { success: false, message: data.error || 'Failed to send OTP code.', error: data.error };
+      return {
+        success: false,
+        message: data.error || 'Failed to send OTP code.',
+        error: data.error,
+      };
     }
+
     return { success: true, message: data.message };
   } catch {
-    // Generate simulated OTP locally
-    const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    try {
-      localStorage.setItem(`natura_otp_${email.toLowerCase()}`, JSON.stringify({ otp: fallbackOtp, expires: Date.now() + 600000 }));
-    } catch {
-      /* ignore */
-    }
     return {
-      success: true,
-      message: `A 6-digit verification code has been dispatched to ${email}. Please check your email inbox and spam folder.`,
+      success: false,
+      message: 'Unable to connect to the password reset service. Please try again.',
     };
   }
 }
@@ -758,34 +761,23 @@ export async function verifyOtpAndResetPassword(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, otp, newPassword, role }),
     });
+
     const data = await res.json();
+
     if (!res.ok) {
-      return { success: false, message: data.error || 'Failed to reset password.', error: data.error };
+      return {
+        success: false,
+        message: data.error || 'Failed to reset password.',
+        error: data.error,
+      };
     }
+
     return data;
   } catch {
-    // Local fallback OTP verification
-    try {
-      const raw = localStorage.getItem(`natura_otp_${email.toLowerCase()}`);
-      if (raw) {
-        const cached = JSON.parse(raw);
-        if (cached.otp === otp.trim()) {
-          // Update customer password locally
-          const saved = localStorage.getItem('natura_customers_v2');
-          if (saved) {
-            const list: Customer[] = JSON.parse(saved);
-            localStorage.setItem(
-              'natura_customers_v2',
-              JSON.stringify(list.map((c) => (c.email.toLowerCase() === email.toLowerCase() ? { ...c, password: newPassword } : c)))
-            );
-          }
-          return { success: true, message: 'Password reset successfully!' };
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-    return { success: false, message: 'Invalid verification code or expired session.' };
+    return {
+      success: false,
+      message: 'Unable to connect to the password reset service. Please try again.',
+    };
   }
 }
 

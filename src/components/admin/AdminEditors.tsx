@@ -1373,6 +1373,85 @@ export function OrderEditorModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+
+                    {/* Existing Order Summary */}
+          <div className="rounded-2xl border border-palm-200 bg-palm-50/50 p-4 space-y-4">
+            <div>
+              <h3 className="font-extrabold text-palm-900 text-sm">
+                Order Summary
+              </h3>
+              <p className="text-palm-500 mt-1">
+                Order Ref: {order.ref}
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {order.items.map((item, idx) => (
+                <div key={idx} className="flex items-center gap-3">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-palm-200 bg-white">
+                    {item.image && (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-palm-900">{item.name}</p>
+                    <p className="text-palm-500">
+                      Qty: {item.quantity}
+                    </p>
+                    {item.variations?.map((variation, vIdx) => (
+                      <p key={vIdx} className="text-palm-500">
+                        {variation.groupName}: {variation.label}
+                      </p>
+                    ))}
+                  </div>
+
+                  <span className="font-bold text-palm-900">
+                    {rs(item.basePrice * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-palm-200 pt-3 space-y-2">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{rs(order.itemsTotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Tax</span>
+                <span>{rs(order.tax)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Delivery Fee</span>
+                <span>{rs(order.deliveryFee)}</span>
+              </div>
+              <div className="flex justify-between font-extrabold text-palm-900 text-sm">
+                <span>Grand Total</span>
+                <span>{rs(order.total)}</span>
+              </div>
+            </div>
+
+            <div className="border-t border-palm-200 pt-3 space-y-2">
+              <h4 className="font-bold text-palm-800">Customer Information</h4>
+              <p>Name: {order.customerName || 'Not provided'}</p>
+              <p>Email: {order.customerEmail || 'Not provided'}</p>
+              <p>Phone: {order.phone || 'Not provided'}</p>
+              <p>Address: {order.address || 'Not provided'}</p>
+              <p>Payment: {order.paymentMethod}</p>
+              <p>Payment Status: {order.paymentStatus || 'Not provided'}</p>
+              <p>
+                Fulfillment: {order.mode === 'pickup' ? 'Store Pickup' : 'Delivery'}
+              </p>
+              {order.mode === 'pickup' && order.pickup?.name && (
+                <p>Pickup Location: {order.pickup.name}</p>
+              )}
+            </div>
+          </div>
           <div>
             <label className="font-bold text-palm-700 block mb-1">Order Fulfillment Stage *</label>
             <select
@@ -1515,13 +1594,12 @@ export function CustomerEditorModal({
       return;
     }
 
-    setSaving(true);
+      setSaving(true);
     try {
-      await onSave({
+      const customerData = {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
-        password: password.trim() || (isEditing ? (customer?.password || '123456') : '123456'),
         city: city.trim(),
         address: address.trim(),
         status,
@@ -1529,6 +1607,13 @@ export function CustomerEditorModal({
         registeredAt: customer?.registeredAt || new Date().toISOString().split('T')[0],
         totalOrders: customer?.totalOrders || 0,
         totalSpent: customer?.totalSpent || 0,
+      };
+
+      await onSave({
+        ...customerData,
+        ...(!isEditing || password.trim()
+          ? { password: password.trim() || '123456' }
+          : {}),
       });
     } catch {
       setError('An error occurred while saving customer profile. Please try again.');
