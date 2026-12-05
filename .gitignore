@@ -26,3 +26,4 @@ dist-ssr
 /data/store.pre-migration.backup.json
 /powershell
 /server.before-product-cleanup.ts
+server.backup.ts

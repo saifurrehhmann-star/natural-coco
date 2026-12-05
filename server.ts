@@ -1,4 +1,4 @@
-﻿import express from 'express';
+import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -184,6 +184,28 @@ async function ensureAdminSetup(): Promise<void> {
     console.log('Save this password securely. It will not be shown again.');
   }
 }
+
+let databaseReady: Promise<void> | null = null;
+
+app.use('/api', async (_req, res, next) => {
+  try {
+    if (!databaseReady) {
+      databaseReady = (async () => {
+        await connectDB();
+        await ensureAdminSetup();
+      })().catch((error) => {
+        databaseReady = null;
+        throw error;
+      });
+    }
+
+    await databaseReady;
+    next();
+  } catch (error) {
+    console.error('API database initialization failed:', error);
+    res.status(503).json({ error: 'Database connection unavailable.' });
+  }
+});
 
 function issueAdminToken(admin: AdminAccount) {
   const now = Math.floor(Date.now() / 1000);
@@ -1474,6 +1496,7 @@ app.use('/api', (err: { status?: number; type?: string; message?: string }, _req
 });
 
 // Mount Vite or serve static
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -1489,11 +1512,16 @@ async function startServer() {
     });
   }
 
-    await connectDB();
-   await ensureAdminSetup();
+  await connectDB();
+  await ensureAdminSetup();
+
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`> Natura Coco Fullstack Server running on http://localhost:${PORT}`);
+    console.log(`> Natural Coco Fullstack Server running on http://localhost:${PORT}`);
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
