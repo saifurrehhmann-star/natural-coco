@@ -1558,7 +1558,7 @@ async function sanitizeProduct(body) {
   return result;
 }
 app.get("/api/products", async (_req, res) => {
-  res.json(await Product_default.find().select("-_id -__v").lean());
+  res.json(await Product_default.find().sort({ createdAt: -1, _id: 1 }).select("-_id -__v").lean());
 });
 app.post("/api/products", requireAdmin, async (req, res) => {
   const body = bodyOf(req);
@@ -2037,7 +2037,11 @@ app.post("/api/reset", requireAdmin, async (_req, res) => {
   try {
     await session.withTransaction(async () => {
       await Product_default.deleteMany({}, { session });
-      await Product_default.insertMany(INITIAL_PRODUCTS, { session });
+      const seededAt = /* @__PURE__ */ new Date();
+      await Product_default.insertMany(
+        INITIAL_PRODUCTS.map((product) => ({ ...product, createdAt: seededAt, updatedAt: seededAt })),
+        { session, timestamps: false }
+      );
       await Category_default.deleteMany({}, { session });
       await Category_default.insertMany(
         CATEGORIES.map((category, index) => ({ ...category, sortOrder: index })),

@@ -759,7 +759,9 @@ async function sanitizeProduct(body: Body): Promise<Record<string, unknown>> {
 }
 
 app.get('/api/products', async (_req, res) => {
-  res.json(await ProductModel.find().select('-_id -__v').lean());
+  // Newest products first, so a product the admin just added shows at the top;
+  // products added at the same moment keep their original order.
+  res.json(await ProductModel.find().sort({ createdAt: -1, _id: 1 }).select('-_id -__v').lean());
 });
 
 app.post('/api/products', requireAdmin, async (req, res) => {
@@ -1376,7 +1378,13 @@ app.post('/api/reset', requireAdmin, async (_req, res) => {
   try {
     await session.withTransaction(async () => {
       await ProductModel.deleteMany({}, { session });
-      await ProductModel.insertMany(INITIAL_PRODUCTS, { session });
+      // One shared timestamp keeps the catalog in its original order
+      // (the product list is sorted newest first).
+      const seededAt = new Date();
+      await ProductModel.insertMany(
+        INITIAL_PRODUCTS.map((product) => ({ ...product, createdAt: seededAt, updatedAt: seededAt })),
+        { session, timestamps: false }
+      );
       await CategoryModel.deleteMany({}, { session });
       await CategoryModel.insertMany(
         CATEGORIES.map((category, index) => ({ ...category, sortOrder: index })),
