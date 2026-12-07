@@ -20,9 +20,14 @@ export function AdminBanners({ context }: AdminPanelProps) {
                     type="button"
                     onClick={async () => {
                       setSavingBanners(true);
-                      await onUpdateBanners(localBanners);
-                      setSavingBanners(false);
-                      showToast('All Hero Banners saved and published live to homepage!');
+                      try {
+                        await onUpdateBanners(localBanners);
+                        showToast('All Hero Banners saved and published live to homepage!');
+                      } catch {
+                        /* error toast already shown */
+                      } finally {
+                        setSavingBanners(false);
+                      }
                     }}
                     disabled={savingBanners}
                     className="btn-primary py-2.5 px-6 text-xs font-bold shadow-soft flex items-center gap-2 cursor-pointer"

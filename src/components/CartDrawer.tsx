@@ -9,23 +9,28 @@ import {
   ArrowRight,
   Pencil,
 } from 'lucide-react';
-import type { CartItem, LocationState, Product } from '@/types';
+import type { CartItem, LocationState, Product, StoreSettings } from '@/types';
+import { getEta, activeCityName, activePickup } from '@/state';
 import {
   cartItemLineTotal,
   cartTotal,
-  getEta,
-  activeCityName,
-  activePickup,
+  computePricing,
+  defaultPaymentMethod,
   isProductVisibleInLocation,
-} from '@/state';
+  normalizeVoucher,
+} from '@/pricing';
 import { rs } from '@/utils/format';
-import { PRODUCTS } from '@/data';
 import { cn } from '@/utils/cn';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   items: CartItem[];
+  /** Live catalog from the database (used for "edit item" and suggestions). */
+  products: Product[];
+  settings?: StoreSettings;
+  voucherCode: string | null;
+  onApplyVoucher: (code: string | null) => void;
   location: LocationState;
   onInc: (key: string) => void;
   onDec: (key: string) => void;
@@ -40,6 +45,10 @@ export function CartDrawer({
   open,
   onClose,
   items,
+  products,
+  settings,
+  voucherCode,
+  onApplyVoucher,
   location,
   onInc,
   onDec,
@@ -47,18 +56,30 @@ export function CartDrawer({
   onCheckout,
   onEditItem,
 }: Props) {
-  const [voucher, setVoucher] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState<string | null>(null);
+  const [voucher, setVoucher] = useState(voucherCode ?? '');
+  const [attemptedVoucher, setAttemptedVoucher] = useState<string | null>(voucherCode);
 
   if (!open) return null;
 
+  const appliedVoucher = attemptedVoucher;
   const subtotal = cartTotal(items);
-  const deliveryFee = location.mode === 'pickup' ? 0 : 200;
-  const tax = Math.round(subtotal * 0.05);
-  const discount = appliedVoucher === 'COCO10' ? Math.round(subtotal * 0.1) : 0;
-  const total = Math.max(0, subtotal + deliveryFee + tax - discount);
+  // Estimate with the payment method checkout pre-selects; checkout shows the final amount.
+  const pricing = computePricing({
+    subtotal,
+    method: defaultPaymentMethod(settings),
+    isPickup: location.mode === 'pickup',
+    freeShippingThreshold: settings?.freeShippingThreshold,
+    voucherCode,
+  });
+  const { deliveryFee, tax, discount, total } = pricing;
 
-  const upsells = PRODUCTS.filter(
+  const applyVoucher = () => {
+    const code = voucher.trim().toUpperCase() || null;
+    setAttemptedVoucher(code);
+    onApplyVoucher(normalizeVoucher(code));
+  };
+
+  const upsells = products.filter(
     (p) => UPSERT_IDS.includes(p.id) && isProductVisibleInLocation(p, location) && !items.some((i) => i.productId === p.id)
   );
 
@@ -112,7 +133,7 @@ export function CartDrawer({
           ) : (
             <ul className="space-y-3">
               {items.map((item) => {
-                const product = PRODUCTS.find((p) => p.id === item.productId);
+                const product = products.find((p) => p.id === item.productId);
                 const variationText = item.variations
                   .map((v) => v.label)
                   .join(' · ');
@@ -207,21 +228,21 @@ export function CartDrawer({
                   value={voucher}
                   onChange={(e) => setVoucher(e.target.value.toUpperCase())}
                   placeholder="Promo code (try COCO10)"
-                  className="flex-1 min-w-0 bg-transparent px-1 py-2 text-base sm:text-sm font-medium text-palm-900 outline-none placeholder:text-palm-400"
+                  className="flex-1 min-w-0 bg-transparent px-1 py-2 text-base sm:text-sm font-medium text-palm-900 outline-none placeholder:text-slate-400"
                 />
                 <button
-                  onClick={() => setAppliedVoucher(voucher || null)}
+                  onClick={applyVoucher}
                   className="shrink-0 rounded-xl bg-palm-100 px-3 py-2 text-xs font-bold text-palm-800 active:scale-95 transition"
                 >
                   Apply
                 </button>
               </div>
-              {appliedVoucher === 'COCO10' && (
+              {appliedVoucher && voucherCode === appliedVoucher && (
                 <p className="mt-2 text-xs font-semibold text-palm-600">
-                  Code COCO10 applied — 10% off
+                  Code {voucherCode} applied — 10% off
                 </p>
               )}
-              {appliedVoucher && appliedVoucher !== 'COCO10' && (
+              {appliedVoucher && voucherCode !== appliedVoucher && (
                 <p className="mt-2 text-xs font-semibold text-coral-600">
                   Invalid code
                 </p>
@@ -240,7 +261,13 @@ export function CartDrawer({
             <Line label="GST (5%)" value={rs(tax)} />
             <Line
               label={location.mode === 'pickup' ? 'Pickup' : 'Next-Day COD (or Bykea)'}
-              value={location.mode === 'pickup' ? 'Free' : rs(deliveryFee)}
+              value={
+                location.mode === 'pickup' || pricing.freeShipping
+                  ? 'Free'
+                  : pricing.feePending
+                    ? 'Communicated with Confirmation'
+                    : rs(deliveryFee)
+              }
             />
             <div className="mt-2 flex items-center justify-between border-t border-palm-100 pt-2">
               <span className="text-base font-extrabold text-palm-900">Total Payable</span>

@@ -431,7 +431,8 @@ export function ProductEditorModal({
     }
 
     setSaving(true);
-    await onSave({
+    try {
+      await onSave({
       name: name.trim(),
       categoryId: categoryId as Product['categoryId'],
       price: parseFloat(price) || 0,
@@ -448,7 +449,11 @@ export function ProductEditorModal({
       allowedCityIds: cityVisibility === 'custom' ? allowedCityIds : undefined,
       inStock,
     });
-    setSaving(false);
+    } catch (err) {
+      setFormError((err as Error)?.message || 'Could not save the product. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -952,14 +957,19 @@ export function CategoryEditorModal({
     }
     setSaving(true);
     const id = category?.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    await onSave({
-      id: id || 'cat-' + Date.now(),
-      name: name.trim(),
-      tagline: tagline.trim() || 'Fresh and 100% natural',
-      nationwide,
-      emoji: emoji || 'coconut',
-    });
-    setSaving(false);
+    try {
+      await onSave({
+        id: id || 'cat-' + Date.now(),
+        name: name.trim(),
+        tagline: tagline.trim() || 'Fresh and 100% natural',
+        nationwide,
+        emoji: emoji || 'coconut',
+      });
+    } catch (err) {
+      setError((err as Error)?.message || 'Could not save the category. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1337,15 +1347,20 @@ export function OrderEditorModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    await onSave({
-      stage,
-      phone: phone.trim(),
-      address: address.trim(),
-      paymentMethod,
-      paymentStatus,
-      notes: notes.trim(),
-    });
-    setSaving(false);
+    try {
+      await onSave({
+        stage,
+        phone: phone.trim(),
+        address: address.trim(),
+        paymentMethod,
+        paymentStatus,
+        notes: notes.trim(),
+      });
+    } catch {
+      /* the admin panel shows the error message */
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1568,7 +1583,7 @@ export function CustomerEditorModal({
   const [name, setName] = useState(customer?.name || '');
   const [email, setEmail] = useState(customer?.email || '');
   const [phone, setPhone] = useState(customer?.phone || '');
-  const [password, setPassword] = useState(customer?.password || (isEditing ? '' : '123456'));
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [city, setCity] = useState(customer?.city || 'Karachi');
   const [address, setAddress] = useState(customer?.address || '');
@@ -1593,6 +1608,10 @@ export function CustomerEditorModal({
       setError('Please provide a phone / mobile number.');
       return;
     }
+    if ((!isEditing || password.trim()) && password.trim().length < 6) {
+      setError('Please set a password of at least 6 characters.');
+      return;
+    }
 
       setSaving(true);
     try {
@@ -1612,11 +1631,11 @@ export function CustomerEditorModal({
       await onSave({
         ...customerData,
         ...(!isEditing || password.trim()
-          ? { password: password.trim() || '123456' }
+          ? { password: password.trim() }
           : {}),
       });
-    } catch {
-      setError('An error occurred while saving customer profile. Please try again.');
+    } catch (err) {
+      setError((err as Error)?.message || 'An error occurred while saving customer profile. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -1704,8 +1723,9 @@ export function CustomerEditorModal({
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
+                  autoComplete="new-password"
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={isEditing ? '••••••••' : '123456 (default)'}
+                  placeholder={isEditing ? 'Leave blank to keep current password' : 'Set a password (min. 6 characters)'}
                   className="checkout-input py-2 pr-9 text-base sm:text-xs"
                 />
                 <button
@@ -1717,7 +1737,7 @@ export function CustomerEditorModal({
                 </button>
               </div>
               <p className="mt-1 text-[10px] text-palm-500">
-                Customer logs in with this password + Email or Phone. Default: <span className="font-mono font-bold text-palm-800">123456</span>
+                Customer logs in with this password + Email or Phone (minimum 6 characters).
               </p>
             </div>
 

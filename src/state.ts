@@ -2,19 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CartItem,
   CartVariation,
-  FulfillmentMode,
   LocationState,
   Product,
   Category,
   HeroSlide,
   OrderDetails,
+  OrderRequest,
   OrderStage,
   Customer,
   StoreSettings,
 } from './types';
 import { CITIES, PICKUP_LOCATIONS, CATEGORIES, BRAND } from './data';
-import { INITIAL_HERO_SLIDES, INITIAL_CUSTOMERS } from './seedData';
+import { INITIAL_HERO_SLIDES } from './seedData';
 import { DEFAULT_PAYMENT_METHODS } from './paymentMethods';
+import { cartKey, isKarachiLocation } from './pricing';
 import {
   fetchProducts,
   createProduct,
@@ -29,7 +30,6 @@ import {
   createCustomer,
   updateCustomer,
   deleteCustomer,
-  loginCustomer,
   fetchBanners,
   saveBanners,
   fetchOrders,
@@ -39,7 +39,18 @@ import {
   deleteOrder,
   fetchStoreSettings,
   updateStoreSettings,
+  fetchCustomerSession,
+  setCustomerToken,
+  getCustomerToken,
 } from './api';
+
+export {
+  cartKey,
+  cartItemUnitPrice,
+  cartItemLineTotal,
+  cartTotal,
+  isProductVisibleInLocation,
+} from './pricing';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   name: BRAND.name,
@@ -253,26 +264,6 @@ export function useCityBannerDismiss() {
   return { dismissed, dismiss };
 }
 
-export function cartKey(productId: string, variations: CartVariation[]): string {
-  const v = variations
-    .map((x) => `${x.groupId}:${x.optionId}`)
-    .sort()
-    .join('|');
-  return `${productId}__${v}`;
-}
-
-export function cartItemUnitPrice(item: CartItem): number {
-  const delta = item.variations.reduce((sum, v) => sum + v.priceDelta, 0);
-  return item.basePrice + delta;
-}
-
-export function cartItemLineTotal(item: CartItem): number {
-  return cartItemUnitPrice(item) * item.quantity;
-}
-
-export function cartTotal(items: CartItem[]): number {
-  return items.reduce((sum, i) => sum + cartItemLineTotal(i), 0);
-}
 
 export function cartCount(items: CartItem[]): number {
   return items.reduce((sum, i) => sum + i.quantity, 0);
@@ -293,11 +284,6 @@ export function activePickup(location: LocationState) {
   return PICKUP_LOCATIONS.find((p) => p.id === location.pickupId) ?? null;
 }
 
-export function getDeliveryFee(location: LocationState): number {
-  if (location.mode === 'pickup') return 0;
-  return activeCity(location)?.deliveryFee ?? 0;
-}
-
 export function getEta(location: LocationState): string {
   if (location.mode === 'pickup') {
     return activePickup(location)?.readyIn ?? '20–30 min';
@@ -306,8 +292,7 @@ export function getEta(location: LocationState): string {
 }
 
 export function isKarachiCatalog(location: LocationState): boolean {
-  if (location.mode === 'pickup') return true;
-  return location.coverage === 'karachi' || location.cityId === 'karachi';
+  return isKarachiLocation(location);
 }
 
 export function useScrollReveal() {
@@ -374,41 +359,27 @@ export function useScrollReveal() {
   }, []);
 }
 
-export function generateOrderRef(): string {
-  const n = Math.floor(100000 + Math.random() * 900000);
-  return `NC-${n}`;
-}
 
-export const FULFILLMENT_MODES: { id: FulfillmentMode; label: string; hint: string }[] = [
-  { id: 'delivery', label: 'Delivery', hint: 'To your address' },
-  { id: 'pickup', label: 'Pickup', hint: 'Collect from store' },
-];
-
-export function isProductVisibleInLocation(product: Product, location: LocationState): boolean {
-  if (product.inStock === false) return false;
-  const isKarachi = location.mode === 'pickup' || location.coverage === 'karachi' || location.cityId === 'karachi';
-
-  if (product.cityVisibility === 'nationwide') return true;
-  if (product.cityVisibility === 'karachi_only') return isKarachi;
-  if (product.cityVisibility === 'custom') {
-    if (location.mode === 'pickup') return true;
-    if (!location.cityId) return location.coverage === null;
-    return product.allowedCityIds?.includes(location.cityId) ?? false;
-  }
-  // Default fallback based on category
-  if (product.categoryId === 'fresh-coconuts') return true;
-  return isKarachi;
-}
 
 export const CUSTOMER_AUTH_KEY = 'natura_customer_session_v1';
 
-export function useStoreData() {
+/** Notifies open order screens that an order changed (same browser tab). */
+function announceOrderUpdate(ref: string, stage: OrderStage) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('natura-order-updated', { detail: { ref, stage } }));
+  }
+}
+
+/**
+ * Store data loaded from the API. Public data (catalog, banners, settings) is
+ * always loaded; orders and customers only when an admin is signed in.
+ * Admin actions wait for the server and throw when it rejects the change, so
+ * the admin panel never shows a change that was not saved.
+ */
+export function useStoreData(isAdmin: boolean) {
   const [products, setProducts] = useState<Product[]>([]);
-  // Keep newly-added products visible if the initial catalog request finishes
-  // after the add request and returns an older snapshot.
-  const pendingProductAdds = useRef(new Map<string, Product>());
   const [categories, setCategories] = useState<Category[]>(CATEGORIES);
-  const [customers, setCustomers] = useState<Customer[]>(INITIAL_CUSTOMERS);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [banners, setBanners] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
   const [orders, setOrders] = useState<OrderDetails[]>([]);
   const [settings, setSettings] = useState<StoreSettings>(() => {
@@ -428,34 +399,41 @@ export function useStoreData() {
     return DEFAULT_STORE_SETTINGS;
   });
   const [loading, setLoading] = useState(true);
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
 
   const refreshData = useCallback(async () => {
     try {
-      const [p, c, cust, b, o, set] = await Promise.all([
+      const [p, c, b, set] = await Promise.all([
         fetchProducts(),
         fetchCategories(),
-        fetchCustomers(),
         fetchBanners(),
-        fetchOrders(),
         fetchStoreSettings(),
       ]);
-      if (Array.isArray(p)) {
-        setProducts((current) => {
-          const merged = new Map(p.map((product) => [product.id, product]));
-          for (const [id, product] of pendingProductAdds.current) {
-            if (merged.has(id)) pendingProductAdds.current.delete(id);
-            else merged.set(id, product);
-          }
-          return [...merged.values()];
-        });
-      }
-      if (c && c.length > 0) setCategories(c);
-      if (Array.isArray(cust)) setCustomers(cust);
-      if (b && b.length > 0) setBanners(b);
-      if (Array.isArray(o)) setOrders(o);
+      setProducts(p);
+      if (c.length > 0) setCategories(c);
+      if (b.length > 0) setBanners(b);
       if (set) {
         setSettings((prev) => ({ ...prev, ...set }));
         if (set.logo) updateFavicon(set.logo);
+      }
+
+      if (isAdminRef.current) {
+        const [o, cust] = await Promise.all([
+          fetchOrders().catch((err) => {
+            console.warn('Could not load orders:', err);
+            return null;
+          }),
+          fetchCustomers().catch((err) => {
+            console.warn('Could not load customers:', err);
+            return null;
+          }),
+        ]);
+        if (o) setOrders(o);
+        if (cust) setCustomers(cust);
+      } else {
+        setOrders([]);
+        setCustomers([]);
       }
     } catch (err) {
       console.warn('Refresh error:', err);
@@ -466,25 +444,26 @@ export function useStoreData() {
 
   useEffect(() => {
     refreshData();
-  }, [refreshData]);
+  }, [refreshData, isAdmin]);
 
+  // ---- Products ----
   const addProduct = useCallback(async (p: Partial<Product>) => {
     const created = await createProduct(p);
-    pendingProductAdds.current.set(created.id, created);
     setProducts((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
     return created;
   }, []);
 
   const editProduct = useCallback(async (id: string, updates: Partial<Product>) => {
-    setProducts((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
-    await updateProduct(id, updates);
+    const updated = await updateProduct(id, updates);
+    setProducts((prev) => prev.map((item) => (item.id === id ? updated : item)));
   }, []);
 
   const removeProduct = useCallback(async (id: string) => {
-    setProducts((prev) => prev.filter((item) => item.id !== id));
     await deleteProduct(id);
+    setProducts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  // ---- Categories ----
   const addCategory = useCallback(async (c: Category) => {
     const created = await createCategory(c);
     setCategories((prev) => [...prev, created]);
@@ -492,24 +471,23 @@ export function useStoreData() {
   }, []);
 
   const editCategory = useCallback(async (id: string, updates: Partial<Category>) => {
-    setCategories((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
-    await updateCategory(id, updates);
+    const updated = await updateCategory(id, updates);
+    setCategories((prev) => prev.map((item) => (item.id === id ? updated : item)));
   }, []);
 
   const removeCategory = useCallback(async (id: string) => {
-    setCategories((prev) => prev.filter((item) => item.id !== id));
-    setProducts((prev) =>
-      prev.map((p) => (p.categoryId === id ? { ...p, categoryId: 'no-category' } : p))
-    );
     await deleteCategory(id);
+    setCategories((prev) => prev.filter((item) => item.id !== id));
+    setProducts((prev) => prev.map((p) => (p.categoryId === id ? { ...p, categoryId: 'no-category' } : p)));
   }, []);
 
   const updateAllCategories = useCallback(async (newCategories: Category[]) => {
-    setCategories(newCategories);
-    await saveCategories(newCategories);
+    const saved = await saveCategories(newCategories);
+    setCategories(saved);
+    return saved;
   }, []);
 
-  // Customer CRUD
+  // ---- Customers ----
   const addCustomer = useCallback(async (cust: Partial<Customer>) => {
     const created = await createCustomer(cust);
     setCustomers((prev) => [created, ...prev]);
@@ -517,114 +495,53 @@ export function useStoreData() {
   }, []);
 
   const editCustomer = useCallback(async (id: string, updates: Partial<Customer>) => {
-    setCustomers((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
-    await updateCustomer(id, updates);
+    const updated = await updateCustomer(id, updates);
+    setCustomers((prev) => prev.map((item) => (item.id === id ? updated : item)));
   }, []);
 
   const removeCustomer = useCallback(async (id: string) => {
-    setCustomers((prev) => prev.filter((item) => item.id !== id));
     await deleteCustomer(id);
+    setCustomers((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  // ---- Banners ----
   const updateAllBanners = useCallback(async (newSlides: HeroSlide[]) => {
-    setBanners(newSlides);
-    await saveBanners(newSlides);
+    const saved = await saveBanners(newSlides);
+    setBanners(saved);
+    return saved;
   }, []);
 
-  const recordOrder = useCallback(async (order: OrderDetails) => {
-    setOrders((prev) => [order, ...prev]);
-
-    // Update customer's totalOrders & totalSpent locally in React state
-    const orderTotal = Number(order.total) || 0;
-    const cleanOrderPhone = (order.phone || '').replace(/\D/g, '');
-    setCustomers((prevCusts) =>
-      prevCusts.map((c) => {
-        const matchesId = order.customerId && c.id === order.customerId;
-        const matchesEmail = order.customerEmail && c.email && c.email.toLowerCase() === order.customerEmail.toLowerCase();
-        const cleanCustPhone = (c.phone || '').replace(/\D/g, '');
-        const matchesPhone = cleanOrderPhone.length >= 7 && cleanCustPhone.length >= 7 && (cleanOrderPhone.endsWith(cleanCustPhone.slice(-7)) || cleanCustPhone.endsWith(cleanOrderPhone.slice(-7)));
-
-        if (matchesId || matchesEmail || matchesPhone) {
-          return {
-            ...c,
-            totalOrders: (c.totalOrders || 0) + 1,
-            totalSpent: (c.totalSpent || 0) + orderTotal,
-            address: c.address || order.address,
-          };
-        }
-        return c;
-      })
-    );
-
-    // Also update logged-in customer session in localStorage if matching
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(CUSTOMER_AUTH_KEY);
-        if (raw) {
-          const currentCust = JSON.parse(raw);
-          const matchesId = order.customerId && currentCust.id === order.customerId;
-          const matchesEmail = order.customerEmail && currentCust.email && currentCust.email.toLowerCase() === order.customerEmail.toLowerCase();
-          const cleanCustPhone = (currentCust.phone || '').replace(/\D/g, '');
-          const matchesPhone = cleanOrderPhone.length >= 7 && cleanCustPhone.length >= 7 && (cleanOrderPhone.endsWith(cleanCustPhone.slice(-7)) || cleanCustPhone.endsWith(cleanOrderPhone.slice(-7)));
-          if (matchesId || matchesEmail || matchesPhone) {
-            currentCust.totalOrders = (currentCust.totalOrders || 0) + 1;
-            currentCust.totalSpent = (currentCust.totalSpent || 0) + orderTotal;
-            if (order.address && !currentCust.address) currentCust.address = order.address;
-            window.localStorage.setItem(CUSTOMER_AUTH_KEY, JSON.stringify(currentCust));
-          }
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-
-    await postOrder(order);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('natura-order-updated', { detail: { ref: order.ref, stage: order.stage || 'placed' } })
-      );
-    }
+  // ---- Orders ----
+  /** Sends the order to the server, which validates it and returns the priced order. */
+  const recordOrder = useCallback(async (request: OrderRequest) => {
+    const saved = await postOrder(request);
+    if (isAdminRef.current) setOrders((prev) => [saved, ...prev]);
+    announceOrderUpdate(saved.ref, saved.stage || 'placed');
+    return saved;
   }, []);
 
   const changeOrderStatus = useCallback(async (ref: string, stage: OrderStage) => {
-    setOrders((prev) => prev.map((o) => (o.ref === ref ? { ...o, stage } : o)));
-    await updateOrderStatus(ref, stage);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('natura-order-updated', { detail: { ref, stage } })
-      );
-    }
+    const updated = await updateOrderStatus(ref, stage);
+    setOrders((prev) => prev.map((o) => (o.ref === ref ? updated : o)));
+    announceOrderUpdate(ref, stage);
   }, []);
 
   const editOrder = useCallback(async (ref: string, updates: Partial<OrderDetails>) => {
-    setOrders((prev) => prev.map((o) => (o.ref === ref ? { ...o, ...updates } : o)));
-    await updateOrder(ref, updates);
-    if (updates.stage && typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('natura-order-updated', { detail: { ref, stage: updates.stage } })
-      );
-    }
+    const updated = await updateOrder(ref, updates);
+    setOrders((prev) => prev.map((o) => (o.ref === ref ? updated : o)));
+    if (updates.stage) announceOrderUpdate(ref, updates.stage);
   }, []);
 
   const removeOrder = useCallback(async (ref: string) => {
-    setOrders((prev) => prev.filter((o) => o.ref !== ref));
     await deleteOrder(ref);
+    setOrders((prev) => prev.filter((o) => o.ref !== ref));
   }, []);
 
+  // ---- Settings ----
   const saveSettings = useCallback(async (updates: Partial<StoreSettings>) => {
-    setSettings((prev) => {
-      const merged = { ...prev, ...updates };
-      try {
-        localStorage.setItem('natura_store_settings', JSON.stringify(merged));
-      } catch {
-        /* ignore */
-      }
-      if (updates.logo) {
-        updateFavicon(updates.logo);
-      }
-      return merged;
-    });
     const updated = await updateStoreSettings(updates);
+    setSettings((prev) => ({ ...prev, ...updated }));
+    if (updated.logo) updateFavicon(updated.logo);
     return updated;
   }, []);
 
@@ -660,6 +577,11 @@ export function useCustomerAuth() {
   const [customer, setCustomer] = useState<Customer | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
+      // Sessions saved before sign-in tokens existed are dropped; the customer simply signs in again.
+      if (!getCustomerToken()) {
+        window.localStorage.removeItem(CUSTOMER_AUTH_KEY);
+        return null;
+      }
       const raw = window.localStorage.getItem(CUSTOMER_AUTH_KEY);
       if (raw) return JSON.parse(raw) as Customer;
     } catch {
@@ -668,33 +590,9 @@ export function useCustomerAuth() {
     return null;
   });
 
-  const login = useCallback(async (email: string, pass: string) => {
-    const res = await loginCustomer(email, pass);
-    if (res.success && res.customer) {
-      setCustomer(res.customer);
-      try {
-        window.localStorage.setItem(CUSTOMER_AUTH_KEY, JSON.stringify(res.customer));
-      } catch {
-        /* ignore */
-      }
-      return { success: true, customer: res.customer };
-    }
-    return { success: false, error: res.error || 'Login failed' };
-  }, []);
-
-  const register = useCallback(async (data: Partial<Customer>) => {
-    const created = await createCustomer(data);
-    setCustomer(created);
-    try {
-      window.localStorage.setItem(CUSTOMER_AUTH_KEY, JSON.stringify(created));
-    } catch {
-      /* ignore */
-    }
-    return { success: true, customer: created };
-  }, []);
-
-  const saveCustomerSession = useCallback((cust: Customer) => {
+  const saveCustomerSession = useCallback((cust: Customer, token?: string) => {
     setCustomer(cust);
+    if (token) setCustomerToken(token);
     try {
       window.localStorage.setItem(CUSTOMER_AUTH_KEY, JSON.stringify(cust));
     } catch {
@@ -704,6 +602,7 @@ export function useCustomerAuth() {
 
   const logout = useCallback(() => {
     setCustomer(null);
+    setCustomerToken(null);
     try {
       window.localStorage.removeItem(CUSTOMER_AUTH_KEY);
     } catch {
@@ -711,5 +610,16 @@ export function useCustomerAuth() {
     }
   }, []);
 
-  return { customer, login, register, logout, saveCustomerSession };
+  /** Reloads the profile from the server (order totals, block status). */
+  const refreshCustomer = useCallback(async () => {
+    const latest = await fetchCustomerSession();
+    if (latest === null) logout();
+    else if (latest) saveCustomerSession(latest);
+  }, [logout, saveCustomerSession]);
+
+  useEffect(() => {
+    if (getCustomerToken()) void refreshCustomer();
+  }, [refreshCustomer]);
+
+  return { customer, logout, saveCustomerSession, refreshCustomer };
 }

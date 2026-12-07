@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import type { OrderDetails, Product, CartVariation, Category } from '@/types';
+import type { OrderDetails, OrderRequest, Product, CartVariation, Category } from '@/types';
+import { repriceCartItems } from '@/pricing';
 import {
   useLocationState,
   useCart,
@@ -34,9 +35,12 @@ import { AboutSection } from '@/components/AboutSection';
 import { Footer } from '@/components/Footer';
 import { FloatingCartBar } from '@/components/FloatingCartBar';
 import { LocationSelector } from '@/components/LocationSelector';
-import { AdminDashboard } from '@/components/admin/AdminDashboard';
+// The admin panel is only downloaded when an admin opens it.
+const AdminDashboard = lazy(() =>
+  import('@/components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
 import { AuthModal } from '@/components/AuthModal';
-import { ADMIN_TOKEN_KEY, validateAdminSession } from '@/api';
+import { ADMIN_TOKEN_KEY, hasAdminToken, validateAdminSession } from '@/api';
 
 type Overlay = 'location' | 'product' | 'cart' | 'checkout' | 'confirmation' | 'admin' | 'auth' | null;
 
@@ -45,8 +49,11 @@ export default function App() {
   const { items, addItem, updateQuantity, removeItem, clearCart } = useCart();
   const { variant: heroVariant, setVariant: setHeroVariant } = useHeroVariant();
   const { dismissed: bannerDismissed, dismiss: dismissBanner } = useCityBannerDismiss();
-  const { customer: customerUser, logout: handleCustomerLogout, saveCustomerSession } = useCustomerAuth();
+  const { customer: customerUser, logout: handleCustomerLogout, saveCustomerSession, refreshCustomer } = useCustomerAuth();
   useScrollReveal();
+
+  // Admin authentication state with persistence (a signed token from the server)
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => hasAdminToken());
 
   const {
     products,
@@ -72,36 +79,25 @@ export default function App() {
     removeOrder,
     saveSettings,
     refreshData,
-  } = useStoreData();
+  } = useStoreData(isAdminLoggedIn);
 
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [selectedSeeAllCategory, setSelectedSeeAllCategory] = useState<Category | null>(null);
   const [order, setOrder] = useState<OrderDetails | null>(null);
   const [barVisible, setBarVisible] = useState(true);
+  const [voucherCode, setVoucherCode] = useState<string | null>(null);
 
-  // Admin authentication state with persistence
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
-    try {
-      return !!localStorage.getItem(ADMIN_TOKEN_KEY) || localStorage.getItem('natura_admin_auth') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Cart lines always show the latest catalog prices (the server charges these).
+  const pricedItems = useMemo(() => repriceCartItems(items, products), [items, products]);
 
   const handleAdminLogin = useCallback((token: string) => {
-    setIsAdminLoggedIn(true);
     try {
-      if (token === 'legacy-offline-admin') {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-        localStorage.setItem('natura_admin_auth', 'true');
-      } else {
-        localStorage.setItem(ADMIN_TOKEN_KEY, token);
-        localStorage.removeItem('natura_admin_auth');
-      }
+      localStorage.setItem(ADMIN_TOKEN_KEY, token);
     } catch {
       // LocalStorage might be disabled or full
     }
+    setIsAdminLoggedIn(true);
     setOverlay('admin');
   }, []);
 
@@ -109,7 +105,6 @@ export default function App() {
     setIsAdminLoggedIn(false);
     try {
       localStorage.removeItem(ADMIN_TOKEN_KEY);
-      localStorage.removeItem('natura_admin_auth');
     } catch {
       // LocalStorage might be disabled
     }
@@ -118,11 +113,6 @@ export default function App() {
 
   useEffect(() => {
     if (!isAdminLoggedIn) return;
-    try {
-      if (!localStorage.getItem(ADMIN_TOKEN_KEY)) return;
-    } catch {
-      return;
-    }
     let active = true;
     void validateAdminSession().then((valid) => {
       if (active && !valid) handleAdminLogout();
@@ -137,6 +127,24 @@ export default function App() {
     if (needsLocation) setOverlay('location');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Escape closes the open customer-facing window (the admin panel handles its own keys)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (selectedSeeAllCategory) {
+        setSelectedSeeAllCategory(null);
+        return;
+      }
+      setOverlay((current) => {
+        if (current === 'location') return needsLocation ? current : null;
+        if (current === 'product' || current === 'cart' || current === 'checkout' || current === 'auth' || current === 'confirmation') return null;
+        return current;
+      });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [needsLocation, selectedSeeAllCategory]);
 
   // lock background scroll while any overlay or category modal is open
   useEffect(() => {
@@ -196,22 +204,25 @@ export default function App() {
     [addItem]
   );
 
+  // Throws when the server rejects the order; Checkout shows the message.
   const handlePlaceOrder = useCallback(
-    (o: OrderDetails) => {
-      recordOrder(o);
-      setOrder(o);
+    async (request: OrderRequest) => {
+      const saved: OrderDetails = await recordOrder(request);
+      setOrder(saved);
       try {
-        trackPurchase(o);
+        trackPurchase(saved);
       } catch (err) {
         console.warn('Purchase tracking failed:', err);
       }
       clearCart();
+      setVoucherCode(null);
       setOverlay('confirmation');
+      if (customerUser) void refreshCustomer();
     },
-    [clearCart, recordOrder]
+    [clearCart, recordOrder, customerUser, refreshCustomer]
   );
 
-  const cartCount = items.reduce((s, i) => s + i.quantity, 0);
+  const cartCount = pricedItems.reduce((s, i) => s + i.quantity, 0);
 
   // show/hide floating cart bar based on scroll + open overlays
   useEffect(() => {
@@ -277,7 +288,7 @@ export default function App() {
                 <Sparkles size={16} className="text-cream-300" /> 100% Fresh, no preservatives
               </span>
               <span className="inline-flex items-center gap-2">
-                <Sparkles size={16} className="text-cream-300" /> Free delivery on orders over Rs. 3,000
+                <Sparkles size={16} className="text-cream-300" /> {settings.freeShippingThreshold > 0 ? `Free delivery on orders over Rs. ${settings.freeShippingThreshold.toLocaleString('en-US')}` : 'Fast doorstep delivery'}
               </span>
               <span className="inline-flex items-center gap-2">
                 <Sparkles size={16} className="text-cream-300" /> Open 24/7
@@ -305,11 +316,14 @@ export default function App() {
         logo={settings.logo}
         brandName={settings.name}
         brandAbout={settings.about}
-        hasFloatingBar={barVisible && items.length > 0}
+        phone={settings.phone}
+        whatsapp={settings.whatsapp}
+        email={settings.email}
+        hasFloatingBar={barVisible && pricedItems.length > 0}
       />
 
       <FloatingCartBar
-        items={items}
+        items={pricedItems}
         onOpen={() => setOverlay('cart')}
         visible={barVisible}
       />
@@ -353,7 +367,11 @@ export default function App() {
       <CartDrawer
         open={overlay === 'cart'}
         onClose={() => setOverlay(null)}
-        items={items}
+        items={pricedItems}
+        products={products}
+        settings={settings}
+        voucherCode={voucherCode}
+        onApplyVoucher={setVoucherCode}
         location={location}
         onInc={(key) => updateQuantity(key, 1)}
         onDec={(key) => updateQuantity(key, -1)}
@@ -369,10 +387,11 @@ export default function App() {
         open={overlay === 'checkout'}
         onClose={() => setOverlay(null)}
         onBack={() => setOverlay('cart')}
-        items={items}
+        items={pricedItems}
         location={location}
         customerUser={customerUser}
         settings={settings}
+        voucherCode={voucherCode}
         onPlaceOrder={handlePlaceOrder}
       />
 
@@ -384,6 +403,8 @@ export default function App() {
         }}
       />
 
+      {overlay === 'admin' && (
+      <Suspense fallback={null}>
       <AdminDashboard
         open={overlay === 'admin'}
         onClose={() => setOverlay(null)}
@@ -411,10 +432,12 @@ export default function App() {
         onRefresh={refreshData}
         onLogout={handleAdminLogout}
       />
+      </Suspense>
+      )}
 
       <AuthModal
         open={overlay === 'auth'}
-        onClose={() => setOverlay(null)}
+        onClose={() => setOverlay((current) => (current === 'auth' ? null : current))}
         isAdminLoggedIn={isAdminLoggedIn}
         onAdminLogin={handleAdminLogin}
         onLogout={handleAdminLogout}

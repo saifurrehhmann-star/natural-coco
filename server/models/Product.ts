@@ -1,6 +1,6 @@
-﻿
 import mongoose, { Schema, model } from 'mongoose';
 import type { Product } from '../../src/types';
+import { CITIES } from '../../src/data';
 
 const faqSchema = new Schema(
   {
@@ -34,13 +34,13 @@ const productSchema = new Schema<Product>(
   {
     id: { type: String, required: true, unique: true },
     categoryId: { type: String, required: true },
-    name: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
     image: { type: String, required: true },
-    price: { type: Number, required: true },
-    originalPrice: Number,
+    price: { type: Number, required: true, min: 0 },
+    originalPrice: { type: Number, min: 0 },
     unit: String,
     badge: String,
-    description: { type: String, required: true },
+    description: { type: String, default: '' },
     size: String,
     howToUse: String,
     benefits: [String],
@@ -51,10 +51,8 @@ const productSchema = new Schema<Product>(
     },
     allowedCityIds: {
       type: [String],
-      enum: [
-        'karachi', 'lahore', 'islamabad', 'rawalpindi',
-        'faisalabad', 'multan', 'peshawar', 'quetta',
-      ],
+      // Single source of truth for city ids: src/data.ts
+      enum: CITIES.map((city) => city.id),
     },
     inStock: Boolean,
     variations: { type: [variationGroupSchema], default: [] },
@@ -63,6 +61,7 @@ const productSchema = new Schema<Product>(
 );
 
 const ProductModel =
-  mongoose.models.Product || model<Product>('Product', productSchema);
+  (mongoose.models.Product as mongoose.Model<Product>) ||
+  model<Product>('Product', productSchema);
 
 export default ProductModel;

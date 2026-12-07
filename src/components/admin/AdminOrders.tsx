@@ -82,7 +82,11 @@ export function AdminOrders({ context }: AdminPanelProps) {
                             value={o.stage || 'placed'}
                             onChange={async (e) => {
                               const newStage = e.target.value as OrderStage;
-                              await onUpdateOrderStatus(o.ref, newStage);
+                              try {
+                                await onUpdateOrderStatus(o.ref, newStage);
+                              } catch {
+                                return; // the error toast is already shown
+                              }
                               showToast(
                                 newStage === 'delivered'
                                   ? `Order ${o.ref} marked as Done & Delivered!`
@@ -90,7 +94,7 @@ export function AdminOrders({ context }: AdminPanelProps) {
                               );
                             }}
                             className={cn(
-                              "min-w-0 flex-1 sm:flex-initial max-w-full rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer transition",
+                              "min-w-0 basis-full sm:basis-auto sm:flex-initial max-w-full rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer transition",
                               o.stage === 'delivered'
                                 ? 'border-emerald-300 bg-emerald-50 text-emerald-900 font-black'
                                 : 'border-palm-200 bg-cream-50 text-palm-900'

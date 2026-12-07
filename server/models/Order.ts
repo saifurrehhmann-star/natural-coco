@@ -1,4 +1,3 @@
-﻿
 import mongoose, { Schema, model } from 'mongoose';
 import type { OrderDetails } from '../../src/types';
 
@@ -34,7 +33,7 @@ const itemSchema = new Schema(
     image: { type: String, required: true },
     basePrice: { type: Number, required: true },
     variations: { type: [variationSchema], default: [] },
-    quantity: { type: Number, required: true },
+    quantity: { type: Number, required: true, min: 1 },
   },
   { _id: false }
 );
@@ -57,10 +56,13 @@ const orderSchema = new Schema<OrderDetails>(
     customerId: String,
     items: { type: [itemSchema], default: [] },
     itemsTotal: { type: Number, required: true },
+    discount: { type: Number, default: 0 },
+    voucherCode: String,
     tax: { type: Number, required: true },
     deliveryFee: { type: Number, required: true },
     total: { type: Number, required: true },
     paymentMethod: { type: String, required: true },
+    paymentMethodId: String,
     paymentStatus: String,
     notes: String,
     placedAt: { type: String, required: true },
@@ -74,7 +76,10 @@ const orderSchema = new Schema<OrderDetails>(
   { timestamps: true, id: false }
 );
 
+orderSchema.index({ createdAt: -1 });
+
 const OrderModel =
-  mongoose.models.Order || model<OrderDetails>('Order', orderSchema);
+  (mongoose.models.Order as mongoose.Model<OrderDetails>) ||
+  model<OrderDetails>('Order', orderSchema);
 
 export default OrderModel;

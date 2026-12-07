@@ -16,7 +16,8 @@ import type { OrderDetails, OrderStage } from '@/types';
 import { rs } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { OrderReceiptModal } from './OrderReceiptModal';
-import { fetchOrderByRef } from '@/api';
+import { trackOrder } from '@/api';
+import { cartItemLineTotal } from '@/pricing';
 
 interface Props {
   order: OrderDetails | null;
@@ -36,14 +37,16 @@ export function OrderConfirmation({ order, onClose }: Props) {
     }
   }, [order]);
 
-  // Real-time stage updates from Admin dashboard via Custom Event + 1.5s Backend Polling
+  // Live stage updates: same-tab admin events + polling the public tracking endpoint
   useEffect(() => {
     if (!order?.ref) return;
+    const ref = order.ref;
+    const phone = order.phone;
 
     // 1. Listen for local dispatched event from Admin tab
     const handleOrderEvent = (e: Event) => {
       const custom = e as CustomEvent<{ ref: string; stage: OrderStage }>;
-      if (custom.detail?.ref === order.ref && custom.detail?.stage) {
+      if (custom.detail?.ref === ref && custom.detail?.stage) {
         setStage(custom.detail.stage);
         setCurrentOrder((prev) => (prev ? { ...prev, stage: custom.detail.stage } : prev));
       }
@@ -51,30 +54,28 @@ export function OrderConfirmation({ order, onClose }: Props) {
 
     window.addEventListener('natura-order-updated', handleOrderEvent);
 
-    // 2. Poll backend every 1500ms for real-time changes
-    const interval = window.setInterval(async () => {
-      try {
-        const fresh = await fetchOrderByRef(order.ref);
-        if (fresh && fresh.stage) {
-          setStage(fresh.stage);
-          setCurrentOrder(fresh);
-        }
-      } catch {
-        /* ignore polling errors */
+    // 2. Check the order status every 15 seconds while this screen is open
+    const poll = async () => {
+      if (document.visibilityState === 'hidden') return;
+      const fresh = await trackOrder(ref, phone);
+      if (fresh?.stage) {
+        setStage(fresh.stage);
+        setCurrentOrder((prev) => (prev ? { ...prev, ...fresh } : prev));
       }
-    }, 1500);
+    };
+    const interval = window.setInterval(poll, 15000);
 
     return () => {
       window.removeEventListener('natura-order-updated', handleOrderEvent);
       window.clearInterval(interval);
     };
-  }, [order?.ref]);
+  }, [order?.ref, order?.phone]);
 
   if (!order) return null;
   const isPickup = order.mode === 'pickup';
   const isBykeaPending =
     !isPickup &&
-    order.paymentMethod?.toLowerCase().includes('bykea') &&
+    (order.paymentMethodId === 'bykea' || order.paymentMethod?.toLowerCase().includes('bykea')) &&
     order.deliveryFee === 0;
 
   const stages = [
@@ -221,18 +222,21 @@ export function OrderConfirmation({ order, onClose }: Props) {
                     {i.quantity}× {i.name}
                   </span>
                   <span className="font-semibold text-palm-900">
-                    {rs(i.basePrice * i.quantity)}
+                    {rs(cartItemLineTotal(i))}
                   </span>
                 </div>
               ))}
             </div>
             <div className="space-y-1 pt-3 text-sm">
               <Row label="Items Total" value={rs(order.itemsTotal)} />
+              {!!order.discount && order.discount > 0 && (
+                <Row label={`Discount${order.voucherCode ? ` (${order.voucherCode})` : ''}`} value={`- ${rs(order.discount)}`} />
+              )}
               <Row label="GST (5%)" value={rs(order.tax)} />
               <Row
                 label={isPickup ? 'Pickup' : 'Delivery Fee'}
                 value={
-                  isPickup
+                  isPickup || (!isBykeaPending && order.deliveryFee === 0)
                     ? 'Free'
                     : isBykeaPending
                       ? 'Communicated with Confirmation'

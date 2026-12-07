@@ -2,6 +2,14 @@ import { useRef } from 'react';
 import { X, Printer, Download, Receipt } from 'lucide-react';
 import type { OrderDetails } from '@/types';
 import { rs } from '@/utils/format';
+import { cartItemLineTotal, cartItemUnitPrice } from '@/pricing';
+
+/** Escapes text placed into the printable receipt HTML (customer input must never become markup). */
+function esc(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string
+  ));
+}
 
 interface Props {
   order: OrderDetails | null;
@@ -16,8 +24,9 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
 
   const isBykeaPending =
     order.mode !== 'pickup' &&
-    order.paymentMethod?.toLowerCase().includes('bykea') &&
+    (order.paymentMethodId === 'bykea' || order.paymentMethod?.toLowerCase().includes('bykea')) &&
     order.deliveryFee === 0;
+  const discount = order.discount || 0;
   const deliveryFeeLabel =
     order.mode === 'pickup'
       ? 'FREE (Pickup)'
@@ -42,7 +51,7 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Receipt - ${order.ref} - Natura Coco</title>
+          <title>Receipt - ${esc(order.ref)} - Natura Coco</title>
           <style>
             @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
             * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -168,27 +177,27 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
               <div style="font-size: 11px; color: #475569; margin-top: 4px;">
                 Bahadurabad Chowrangi, Karachi 74800 · Tel: +92 322 8767303
               </div>
-              <div class="ref-badge">TAX INVOICE & DELIVERY SLIP · ${order.ref}</div>
+              <div class="ref-badge">TAX INVOICE & DELIVERY SLIP · ${esc(order.ref)}</div>
             </div>
 
             <div class="meta-grid">
               <div class="meta-item">
                 <strong>Customer Details:</strong>
-                ${order.customerName ? `<div><strong>${order.customerName}</strong></div>` : ''}
-                <div>${order.phone}</div>
-                ${order.customerEmail ? `<div style="font-size: 10px; color: #64748b;">${order.customerEmail}</div>` : ''}
+                ${order.customerName ? `<div><strong>${esc(order.customerName)}</strong></div>` : ''}
+                <div>${esc(order.phone)}</div>
+                ${order.customerEmail ? `<div style="font-size: 10px; color: #64748b;">${esc(order.customerEmail)}</div>` : ''}
               </div>
               <div class="meta-item">
                 <strong>Order Date & Time:</strong>
-                ${order.placedAt}
+                ${esc(order.placedAt)}
               </div>
               <div class="meta-item" style="grid-column: span 2;">
                 <strong>Fulfillment & Destination:</strong>
-                ${order.mode === 'pickup' ? 'Flagship Store Pickup (Karachi)' : order.address || 'Karachi Local'}
+                ${order.mode === 'pickup' ? 'Flagship Store Pickup (Karachi)' : esc(order.address || 'Karachi Local')}
               </div>
               <div class="meta-item">
                 <strong>Payment Mode:</strong>
-                ${order.paymentMethod || 'Cash on Delivery (COD)'}
+                ${esc(order.paymentMethod || 'Cash on Delivery (COD)')}
               </div>
               <div class="meta-item">
                 <strong>Current Stage:</strong>
@@ -219,16 +228,16 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                     (i) => `
                   <tr>
                     <td>
-                      <div style="font-weight: 700; color: #0f172a;">${i.name}</div>
+                      <div style="font-weight: 700; color: #0f172a;">${esc(i.name)}</div>
                       ${
                         i.variations && i.variations.length > 0
-                          ? `<div style="font-size: 10px; color: #64748b;">${i.variations.map((v) => v.label).join(', ')}</div>`
+                          ? `<div style="font-size: 10px; color: #64748b;">${esc(i.variations.map((v) => v.label).join(', '))}</div>`
                           : ''
                       }
                     </td>
-                    <td style="text-align: center; font-weight: 700;">${i.quantity}</td>
-                    <td style="text-align: right;">Rs. ${i.basePrice.toLocaleString()}</td>
-                    <td style="text-align: right; font-weight: 700;">Rs. ${(i.basePrice * i.quantity).toLocaleString()}</td>
+                    <td style="text-align: center; font-weight: 700;">${Number(i.quantity)}</td>
+                    <td style="text-align: right;">Rs. ${cartItemUnitPrice(i).toLocaleString()}</td>
+                    <td style="text-align: right; font-weight: 700;">Rs. ${cartItemLineTotal(i).toLocaleString()}</td>
                   </tr>
                 `
                   )
@@ -241,6 +250,10 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 <td style="color: #64748b;">Items Subtotal:</td>
                 <td style="text-align: right; font-weight: 600;">Rs. ${order.itemsTotal.toLocaleString()}</td>
               </tr>
+              ${discount > 0 ? `<tr>
+                <td style="color: #64748b;">Discount${order.voucherCode ? ` (${esc(order.voucherCode)})` : ''}:</td>
+                <td style="text-align: right; font-weight: 600;">- Rs. ${discount.toLocaleString()}</td>
+              </tr>` : ''}
               <tr>
                 <td style="color: #64748b;">GST / Sales Tax (5%):</td>
                 <td style="text-align: right; font-weight: 600;">Rs. ${order.tax.toLocaleString()}</td>
@@ -400,9 +413,9 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                     </div>
                     <div className="flex gap-2.5 sm:gap-6 items-center text-[11px] sm:text-xs shrink-0">
                       <span className="w-7 sm:w-8 text-center font-bold text-palm-800">{item.quantity}</span>
-                      <span className="w-14 sm:w-16 text-right text-palm-600 whitespace-nowrap">{rs(item.basePrice)}</span>
+                      <span className="w-14 sm:w-16 text-right text-palm-600 whitespace-nowrap">{rs(cartItemUnitPrice(item))}</span>
                       <span className="w-14 sm:w-16 text-right font-extrabold text-palm-900 whitespace-nowrap">
-                        {rs(item.basePrice * item.quantity)}
+                        {rs(cartItemLineTotal(item))}
                       </span>
                     </div>
                   </div>
@@ -416,6 +429,12 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 <span>Items Subtotal:</span>
                 <span className="font-semibold">{rs(order.itemsTotal)}</span>
               </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-palm-600">
+                  <span>Discount{order.voucherCode ? ` (${order.voucherCode})` : ''}:</span>
+                  <span className="font-semibold">- {rs(discount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-palm-600">
                 <span>GST / Tax (5%):</span>
                 <span className="font-semibold">{rs(order.tax)}</span>

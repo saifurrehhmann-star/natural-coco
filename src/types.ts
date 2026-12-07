@@ -128,6 +128,8 @@ export interface BlogPost {
   image: string;
   category: string;
   readTime: string;
+  /** Full article, one entry per paragraph (shown when "Read More" is opened). */
+  content: string[];
 }
 
 export interface OrderDetails {
@@ -143,18 +145,48 @@ export interface OrderDetails {
   customerId?: string;
   items: CartItem[];
   itemsTotal: number;
+  discount?: number;
+  voucherCode?: string;
   tax: number;
   deliveryFee: number;
   total: number;
   paymentMethod: string;
+  paymentMethodId?: string;
   paymentStatus?: string;
   notes?: string;
   placedAt: string;
   eta: string;
   stage?: OrderStage;
+  createdAt?: string;
 }
 
 export type OrderStage = 'placed' | 'prep' | 'transit' | 'delivered';
+
+/** What the storefront sends when placing an order; the server prices it. */
+export interface OrderRequest {
+  mode: FulfillmentMode;
+  coverage: LocationState['coverage'];
+  cityId: CityId | null;
+  deliveryArea?: string;
+  pickupId: string | null;
+  address: string;
+  phone: string;
+  customerName: string;
+  items: { productId: string; quantity: number; variations: { groupId: string; optionId: string }[] }[];
+  paymentMethodId: string;
+  voucherCode?: string | null;
+  notes?: string;
+}
+
+/** Public, minimal order status returned by the tracking endpoint. */
+export interface OrderTracking {
+  ref: string;
+  stage: OrderStage;
+  paymentStatus?: string;
+  deliveryFee: number;
+  total: number;
+  eta: string;
+}
 
 export interface Customer {
   id: string;

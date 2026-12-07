@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,19 +6,39 @@ import nodemailer from 'nodemailer';
 import bcrypt from 'bcryptjs';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
-import { CATEGORIES, BRAND, PICKUP_LOCATIONS } from './src/data.ts';
-import type { StoreSettings } from './src/types.ts';
-import { saveImageDataUrl } from './server/images.ts';
+import { CATEGORIES, BRAND, PICKUP_LOCATIONS, CITIES } from './src/data.ts';
+import type {
+  CityId,
+  OrderDetails,
+  OrderRequest,
+  PaymentMethodSetting,
+  Product,
+  StoreSettings,
+} from './src/types.ts';
 import { DEFAULT_PAYMENT_METHODS } from './src/paymentMethods.ts';
-import connectDB from './server/db';
-import ProductModel from './server/models/Product';
-import CategoryModel from './server/models/Category';
-import BannerModel from './server/models/Banner';
-import CustomerModel from './server/models/Customer';
-import OrderModel from './server/models/Order';
-import AdminModel from './server/models/Admin';
-import SettingsModel from './server/models/Settings';
+import {
+  OrderValidationError,
+  buildOrderItems,
+  cartTotal,
+  computePricing,
+  enabledPaymentMethods,
+  isKarachiLocation,
+  isProductVisibleInLocation,
+  resolvePaymentMethods,
+} from './src/pricing.ts';
 import { INITIAL_PRODUCTS } from './src/seedData.ts';
+import { ImageUploadError, saveImageDataUrl } from './server/images.ts';
+import connectDB from './server/db.ts';
+import ProductModel from './server/models/Product.ts';
+import CategoryModel from './server/models/Category.ts';
+import BannerModel from './server/models/Banner.ts';
+import CustomerModel, { type CustomerDocument } from './server/models/Customer.ts';
+import OrderModel from './server/models/Order.ts';
+import AdminModel from './server/models/Admin.ts';
+import SettingsModel from './server/models/Settings.ts';
+import ImageModel from './server/models/Image.ts';
+import RateLimitModel from './server/models/RateLimit.ts';
+import PasswordResetModel from './server/models/PasswordReset.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,19 +49,30 @@ function loadEnvironmentFile() {
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!match || match[1] in process.env) continue;
-    const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
-    process.env[match[1]] = value;
+    process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
   }
 }
 
 loadEnvironmentFile();
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
 
-app.use(cors());
-app.use(express.json({ limit: '25mb' }));
-app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+app.disable('x-powered-by');
+// Vercel and most hosts sit behind one proxy; this makes req.ip the real client IP.
+app.set('trust proxy', 1);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+// Images are optimised in the browser before upload; Vercel caps bodies at 4.5 MB anyway.
+app.use(express.json({ limit: '10mb' }));
 app.use('/api', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -50,70 +80,89 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 
-const UPLOAD_DIR = path.join(__dirname, 'public', 'uploads');
+// Legacy uploads written to disk before images moved to MongoDB.
+app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads'), { maxAge: '1y', immutable: true }));
 
-// In-memory OTP cache for password resets (email -> { otp, expiresAt, role })
-const otpStore = new Map<string, { otp: string; expiresAt: number; role: 'admin' | 'customer' }>();
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
-// Real Email Dispatch helper
-
- // Real Email Dispatch helper
-async function sendVerificationEmail(
-  toEmail: string,
-  otpCode: string
-): Promise<void> {
-  const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
-  const smtpPort = Number(process.env.SMTP_PORT) || 587;
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
-
-  if (!smtpUser || !smtpPass) {
-    throw new Error('SMTP credentials are not configured.');
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
   }
-
-  const transporter = nodemailer.createTransport({
-    host: smtpHost,
-    port: smtpPort,
-    secure: smtpPort === 465,
-    auth: {
-      user: smtpUser,
-      pass: smtpPass,
-    },
-  });
-
-  await transporter.sendMail({
-    from: `"Natura Coco Fresh" <${smtpUser}>`,
-    to: toEmail,
-    subject: 'Your Natura Coco Password Reset Verification Code',
-    html: `
-      <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #faf9f6;">
-        <h2 style="color: #1a4d2e; margin-bottom: 8px;">Natura Coco - Account Security</h2>
-        <p style="color: #4a5568; font-size: 14px;">Here is your 6-digit verification code to reset your account password:</p>
-        <div style="background: #ffffff; border: 2px dashed #166534; padding: 18px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #166534; border-radius: 12px; margin: 20px 0;">
-          ${otpCode}
-        </div>
-        <p style="color: #718096; font-size: 12px; line-height: 1.5;">This code will expire in 10 minutes. If you did not initiate this request, please safely ignore this email.</p>
-      </div>
-    `,
-  });
-
-  console.log(`[EMAIL DISPATCH] Verification email sent to ${toEmail}`);
 }
 
-interface AdminAccount {
-  id: string;
-  name: string;
-  email: string;
-  passwordHash: string;
-  createdAt: string;
-  tokenVersion?: number;
+type Body = Record<string, unknown>;
+
+function bodyOf(req: express.Request): Body {
+  return req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Body) : {};
 }
 
-interface AdminSessionPayload {
-  sub: string;
-  email: string;
-  exp: number;
-  ver: number;
+function text(value: unknown, maxLength = 500): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, maxLength) : '';
+}
+
+function digitsOf(value: unknown): string {
+  return String(value ?? '').replace(/\D/g, '');
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function isValidPhone(phone: string): boolean {
+  const digits = digitsOf(phone);
+  return digits.length >= 10 && digits.length <= 15;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Regex that matches a stored phone number ending in the same last 10 digits, ignoring spaces/dashes. */
+function phoneSuffixRegex(digits: string): RegExp {
+  return new RegExp(digits.slice(-10).split('').map(escapeRegex).join('\\D*') + '\\D*$');
+}
+
+function pick<T extends string>(source: Body, fields: readonly T[]): Partial<Record<T, unknown>> {
+  const result: Partial<Record<T, unknown>> = {};
+  for (const field of fields) {
+    if (field in source) result[field] = source[field];
+  }
+  return result;
+}
+
+/** Splits an update into $set / $unset so that `null` clears an optional field. */
+function toMongoUpdate(fields: Record<string, unknown>) {
+  const $set: Record<string, unknown> = {};
+  const $unset: Record<string, ''> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === null || value === undefined) $unset[key] = '';
+    else $set[key] = value;
+  }
+  return { ...(Object.keys($set).length ? { $set } : {}), ...(Object.keys($unset).length ? { $unset } : {}) };
+}
+
+function clientIp(req: express.Request): string {
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function karachiDateTime(): string {
+  return new Date().toLocaleString('en-PK', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Karachi',
+  });
+}
+
+function karachiDate(): string {
+  return new Date().toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'Asia/Karachi',
+  });
 }
 
 const DEFAULT_SETTINGS: StoreSettings = {
@@ -135,48 +184,187 @@ const DEFAULT_SETTINGS: StoreSettings = {
   trackingEnabled: true,
 };
 
-const adminTokenSecret = process.env.ADMIN_TOKEN_SECRET || randomBytes(48).toString('base64url');
+// ---------------------------------------------------------------------------
+// Rate limiting (stored in MongoDB so it works across serverless instances)
+// ---------------------------------------------------------------------------
+
+async function isRateLimited(key: string, limit: number): Promise<boolean> {
+  const entry = await RateLimitModel.findOne({ key, resetAt: { $gt: new Date() } }).lean();
+  return !!entry && entry.count >= limit;
+}
+
+async function recordHit(key: string, windowMs: number): Promise<number> {
+  const now = new Date();
+  const active = await RateLimitModel.findOneAndUpdate(
+    { key, resetAt: { $gt: now } },
+    { $inc: { count: 1 } },
+    { returnDocument: 'after' }
+  ).lean();
+  if (active) return active.count;
+  try {
+    const fresh = await RateLimitModel.findOneAndUpdate(
+      { key },
+      { $set: { count: 1, resetAt: new Date(now.getTime() + windowMs) } },
+      { upsert: true, returnDocument: 'after' }
+    ).lean();
+    return fresh?.count ?? 1;
+  } catch {
+    // Two requests created the counter at the same time; count this one on the existing entry.
+    return recordHit(key, windowMs);
+  }
+}
+
+async function clearHits(key: string): Promise<void> {
+  await RateLimitModel.deleteOne({ key });
+}
+
+/** Counts this request and rejects it once `limit` requests happened inside the window. */
+async function enforceRateLimit(key: string, limit: number, windowMs: number, message: string) {
+  const count = await recordHit(key, windowMs);
+  if (count > limit) throw new HttpError(429, message);
+}
+
+// ---------------------------------------------------------------------------
+// Signed session tokens (admin and customer use different keys)
+// ---------------------------------------------------------------------------
+
+if (!process.env.ADMIN_TOKEN_SECRET) {
+  console.warn(
+    'ADMIN_TOKEN_SECRET is not set. A temporary key is used, so sign-ins reset on every restart. ' +
+      'Set a long random ADMIN_TOKEN_SECRET in the environment.'
+  );
+}
+const tokenSecret = process.env.ADMIN_TOKEN_SECRET || randomBytes(48).toString('base64url');
+const adminKey = createHmac('sha256', tokenSecret).update('admin-session').digest();
+const customerKey = createHmac('sha256', tokenSecret).update('customer-session').digest();
+// Tokens issued before this change were signed with the raw secret; keep accepting them.
+const legacyAdminKey = Buffer.from(tokenSecret);
+
+interface SessionPayload {
+  sub: string;
+  email: string;
+  exp: number;
+  ver: number;
+}
+
+function signToken(payload: SessionPayload, key: Buffer): string {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', key).update(encoded).digest('base64url');
+  return `${encoded}.${signature}`;
+}
+
+function verifyToken(token: string, keys: Buffer[]): SessionPayload | null {
+  const [encoded, suppliedSignature, extra] = token.split('.');
+  if (!encoded || !suppliedSignature || extra) return null;
+
+  const actual = Buffer.from(suppliedSignature, 'base64url');
+  const valid = keys.some((key) => {
+    const expected = createHmac('sha256', key).update(encoded).digest();
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  });
+  if (!valid) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
+    if (
+      !payload.sub ||
+      !payload.email ||
+      !Number.isFinite(payload.exp) ||
+      !Number.isFinite(payload.ver) ||
+      payload.exp <= Date.now() / 1000
+    ) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function bearerToken(req: express.Request): string {
+  const authorization = req.get('authorization') || '';
+  return authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+}
+
+function issueAdminToken(admin: { id: string; email: string; tokenVersion?: number }) {
+  const now = Math.floor(Date.now() / 1000);
+  return signToken({ sub: admin.id, email: admin.email, exp: now + 12 * 60 * 60, ver: admin.tokenVersion || 0 }, adminKey);
+}
+
+function issueCustomerToken(customer: { id: string; email: string; tokenVersion?: number }) {
+  const now = Math.floor(Date.now() / 1000);
+  return signToken({ sub: customer.id, email: customer.email, exp: now + 30 * 24 * 60 * 60, ver: customer.tokenVersion || 0 }, customerKey);
+}
+
+async function findAdminForRequest(req: express.Request) {
+  const session = verifyToken(bearerToken(req), [adminKey, legacyAdminKey]);
+  if (!session) return null;
+  const admin = await AdminModel.findOne({ id: session.sub, email: session.email })
+    .select('id name email tokenVersion')
+    .lean();
+  if (!admin || (admin.tokenVersion || 0) !== session.ver) return null;
+  return admin;
+}
+
+async function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const admin = await findAdminForRequest(req);
+  if (!admin) {
+    return res.status(401).json({ error: 'Admin sign-in required. Please sign in again.' });
+  }
+  res.locals.admin = admin;
+  return next();
+}
+
+const CUSTOMER_PUBLIC_FIELDS = '-_id -__v -passwordHash -tokenVersion';
+
+function publicCustomer(customer: object) {
+  const { _id, __v, passwordHash, tokenVersion, ...rest } = customer as Partial<CustomerDocument> & Record<string, unknown>;
+  void _id; void __v; void passwordHash; void tokenVersion;
+  return rest;
+}
+
+async function findCustomerForRequest(req: express.Request) {
+  const session = verifyToken(bearerToken(req), [customerKey]);
+  if (!session) return null;
+  const customer = await CustomerModel.findOne({ id: session.sub }).lean();
+  if (
+    !customer ||
+    customer.status === 'blocked' ||
+    customer.email !== session.email ||
+    (customer.tokenVersion || 0) !== session.ver
+  ) {
+    return null;
+  }
+  return customer;
+}
+
+// ---------------------------------------------------------------------------
+// Database bootstrap
+// ---------------------------------------------------------------------------
 
 async function ensureAdminSetup(): Promise<void> {
-  const existingAdmin = await AdminModel.findOne()
-    .select('_id')
-    .lean();
-
+  const existingAdmin = await AdminModel.findOne().select('_id').lean();
   if (existingAdmin) return;
 
-  const email = (process.env.ADMIN_EMAIL || 'admin@naturacoco.pk')
-    .trim()
-    .toLowerCase();
-
+  const email = (process.env.ADMIN_EMAIL || 'admin@naturacoco.pk').trim().toLowerCase();
   const generatedPassword = !process.env.ADMIN_INITIAL_PASSWORD;
 
-  if (generatedPassword && process.env.NODE_ENV === 'production') {
-    throw new Error(
-      'Set ADMIN_INITIAL_PASSWORD before starting production for the first time.'
-    );
+  if (generatedPassword && IS_PRODUCTION) {
+    throw new Error('Set ADMIN_INITIAL_PASSWORD before starting production for the first time.');
   }
-
-  if (
-    !generatedPassword &&
-    process.env.ADMIN_INITIAL_PASSWORD!.length < 14
-  ) {
+  if (!generatedPassword && process.env.ADMIN_INITIAL_PASSWORD!.length < 14) {
     throw new Error('ADMIN_INITIAL_PASSWORD must be at least 14 characters.');
   }
 
-  const password =
-    process.env.ADMIN_INITIAL_PASSWORD ||
-    randomBytes(24).toString('base64url');
-
-  const admin = {
+  const password = process.env.ADMIN_INITIAL_PASSWORD || randomBytes(24).toString('base64url');
+  await AdminModel.create({
     id: 'admin-' + randomBytes(8).toString('hex'),
     name: 'Store Admin',
     email,
     passwordHash: await bcrypt.hash(password, 12),
     createdAt: new Date().toISOString(),
     tokenVersion: 0,
-  };
-
-  await AdminModel.create(admin);
+  });
 
   if (generatedPassword) {
     console.log(`Initial admin account: ${email}`);
@@ -187,1315 +375,1058 @@ async function ensureAdminSetup(): Promise<void> {
 
 let databaseReady: Promise<void> | null = null;
 
+function initDatabase(): Promise<void> {
+  if (!databaseReady) {
+    databaseReady = (async () => {
+      await connectDB();
+      await ensureAdminSetup();
+    })().catch((error) => {
+      databaseReady = null;
+      throw error;
+    });
+  }
+  return databaseReady;
+}
+
 app.use('/api', async (_req, res, next) => {
   try {
-    if (!databaseReady) {
-      databaseReady = (async () => {
-        await connectDB();
-        await ensureAdminSetup();
-      })().catch((error) => {
-        databaseReady = null;
-        throw error;
-      });
-    }
-
-    await databaseReady;
+    await initDatabase();
     next();
   } catch (error) {
     console.error('API database initialization failed:', error);
-    res.status(503).json({ error: 'Database connection unavailable.' });
+    res.status(503).json({ error: 'Database connection unavailable. Please try again shortly.' });
   }
 });
 
-function issueAdminToken(admin: AdminAccount) {
-  const now = Math.floor(Date.now() / 1000);
-  const payload: AdminSessionPayload = { sub: admin.id, email: admin.email, exp: now + 12 * 60 * 60, ver: admin.tokenVersion || 0 };
-  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const signature = createHmac('sha256', adminTokenSecret).update(encoded).digest('base64url');
-  return `${encoded}.${signature}`;
-}
-
-function verifyAdminToken(token: string): AdminSessionPayload | null {
-  const [encoded, suppliedSignature, extra] = token.split('.');
-
-  if (!encoded || !suppliedSignature || extra) return null;
-
-  const expectedSignature = createHmac('sha256', adminTokenSecret)
-    .update(encoded)
-    .digest();
-
-  let actualSignature: Buffer;
-
-  try {
-    actualSignature = Buffer.from(suppliedSignature, 'base64url');
-  } catch {
-    return null;
-  }
-
-  if (
-    actualSignature.length !== expectedSignature.length ||
-    !timingSafeEqual(actualSignature, expectedSignature)
-  ) {
-    return null;
-  }
-
-  try {
-    const payload = JSON.parse(
-      Buffer.from(encoded, 'base64url').toString('utf8')
-    ) as AdminSessionPayload;
-
-    if (
-      !payload.sub ||
-      !payload.email ||
-      !Number.isFinite(payload.exp) ||
-      !Number.isFinite(payload.ver) ||
-      payload.exp <= Date.now() / 1000
-    ) {
-      return null;
-    }
-
-    return payload;
-  } catch {
-    return null;
-  }
-}
-
-async function requireAdmin(
-  req: express.Request,
-  res: express.Response,
-  next: express.NextFunction
-) {
-  const authorization = req.get('authorization') || '';
-  const token = authorization.startsWith('Bearer ')
-    ? authorization.slice(7)
-    : '';
-
-  const session = verifyAdminToken(token);
-
-  if (!session) {
-    return res.status(401).json({
-      error: 'Admin sign-in required. Please sign in again.',
-    });
-  }
-
-  try {
-    const admin = await AdminModel.findOne({
-      id: session.sub,
-      email: session.email,
-    })
-      .select('tokenVersion')
-      .lean();
-
-    if (!admin || (admin.tokenVersion || 0) !== session.ver) {
-      return res.status(401).json({
-        error: 'Admin sign-in required. Please sign in again.',
-      });
-    }
-
-    return next();
-  } catch (error) {
-    console.error('Admin session verification failed:', error);
-
-    return res.status(500).json({
-      error: 'Unable to verify admin session.',
-    });
-  }
-}
-
-const adminLoginAttempts = new Map<string, { count: number; resetAt: number }>();
-
-// --- API ROUTES ---
-
-
-app.post('/api/auth/admin-login', async (req, res) => {
-  const address = req.ip || 'unknown';
-  const now = Date.now();
-  const attempts = adminLoginAttempts.get(address);
-
-  if (attempts && attempts.resetAt > now && attempts.count >= 10) {
-    return res.status(429).json({
-      error: 'Too many sign-in attempts. Try again in 15 minutes.',
-    });
-  }
-
-  if (!attempts || attempts.resetAt <= now) {
-    adminLoginAttempts.set(address, {
-      count: 0,
-      resetAt: now + 15 * 60 * 1000,
-    });
-  }
-
-  try {
-    const login = String(req.body.email || '').trim().toLowerCase();
-    const password = String(req.body.password || '');
-
-    const adminCount = await AdminModel.countDocuments();
-
-    const admin =
-      login === 'admin' && adminCount === 1
-        ? await AdminModel.findOne().select('+passwordHash').lean()
-        : await AdminModel.findOne({ email: login })
-            .select('+passwordHash')
-            .lean();
-
-    if (!admin || !(await bcrypt.compare(password, admin.passwordHash))) {
-      const current = adminLoginAttempts.get(address)!;
-      current.count += 1;
-
-      return res.status(401).json({
-        error: 'Email or password is incorrect.',
-      });
-    }
-
-    adminLoginAttempts.delete(address);
-
-    const adminAccount: AdminAccount = {
-      id: admin.id,
-      name: admin.name,
-      email: admin.email,
-      passwordHash: admin.passwordHash,
-      createdAt: admin.createdAt,
-      tokenVersion: admin.tokenVersion || 0,
-    };
-
-    return res.json({
-      success: true,
-      token: issueAdminToken(adminAccount),
-      admin: {
-        id: admin.id,
-        name: admin.name,
-        email: admin.email,
-      },
-    });
-  } catch (error) {
-    console.error('Admin login failed:', error);
-
-    return res.status(500).json({
-      error: 'Unable to sign in. Please try again.',
-    });
-  }
-});
-
-
-
-app.get('/api/auth/admin-session', requireAdmin, async (req, res) => {
-  const token = (req.get('authorization') || '').slice(7);
-  const session = verifyAdminToken(token);
-
-  if (!session) {
-    return res.status(401).json({
-      valid: false,
-      admin: null,
-    });
-  }
-
-  try {
-    const admin = await AdminModel.findOne({
-      id: session.sub,
-      email: session.email,
-    })
-      .select('id name email')
-      .lean();
-
-    if (!admin) {
-      return res.status(401).json({
-        valid: false,
-        admin: null,
-      });
-    }
-
-    return res.json({
-      valid: true,
-      admin: {
-        id: admin.id,
-        name: admin.name,
-        email: admin.email,
-      },
-    });
-  } catch (error) {
-    console.error('Admin session lookup failed:', error);
-
-    return res.status(500).json({
-      valid: false,
-      admin: null,
-    });
-  }
-});
-
-
-
-app.get('/api/admins', requireAdmin, async (_req, res) => {
-  try {
-    const admins = await AdminModel.find()
-      .select('id name email createdAt')
-      .lean();
-
-    return res.json(
-      admins.map(({ id, name, email, createdAt }) => ({
-        id,
-        name,
-        email,
-        createdAt,
-      }))
-    );
-  } catch (error) {
-    console.error('Admin list lookup failed:', error);
-
-    return res.status(500).json({
-      error: 'Unable to load admin accounts.',
-    });
-  }
-});
-
-
-
-app.post('/api/admins', requireAdmin, async (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
-  const password = String(req.body.password || '');
-  const name = String(req.body.name || 'Store Admin').trim();
-
-  if (!email.includes('@') || password.length < 14) {
-    return res.status(400).json({
-      error: 'Provide a valid email and a password of at least 14 characters.',
-    });
-  }
-
-  try {
-    const existingAdmin = await AdminModel.findOne({ email }).select('_id');
-
-    if (existingAdmin) {
-      return res.status(409).json({
-        error: 'An admin account already exists for this email.',
-      });
-    }
-
-    const admin = {
-      id: 'admin-' + randomBytes(8).toString('hex'),
-      name,
-      email,
-      passwordHash: await bcrypt.hash(password, 12),
-      createdAt: new Date().toISOString(),
-      tokenVersion: 0,
-    };
-
-    await AdminModel.create(admin);
-
-    return res.status(201).json({
-      id: admin.id,
-      name: admin.name,
-      email: admin.email,
-      createdAt: admin.createdAt,
-    });
-  } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 11000
-    ) {
-      return res.status(409).json({
-        error: 'An admin account already exists for this email.',
-      });
-    }
-
-    console.error('Admin creation failed:', error);
-
-    return res.status(500).json({
-      error: 'Unable to create admin account.',
-    });
-  }
-});
-
-
-
-// Health Check
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '1y', immutable: true }));
+// ---------------------------------------------------------------------------
+// Health & images
+// ---------------------------------------------------------------------------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, timestamp: Date.now() });
+  res.json({ ok: true, database: 'connected', timestamp: Date.now() });
 });
 
-app.post('/api/uploads', requireAdmin, (req, res) => {
-  try {
-    const dataUrl = String(req.body.dataUrl || '');
-    if (!dataUrl) return res.status(400).json({ error: 'Image data is required.' });
-    const url = saveImageDataUrl(dataUrl, UPLOAD_DIR);
-    if (url === dataUrl) return res.status(400).json({ error: 'Please upload an image file.' });
-    return res.status(201).json({ url });
-  } catch (err) {
-    const status = err instanceof RangeError ? 413 : 400;
-    return res.status(status).json({ error: err instanceof Error ? err.message : 'Image upload failed.' });
+app.get('/api/images/:file', async (req, res) => {
+  const match = /^([a-f0-9]{64})\.[a-z0-9]+$/.exec(String(req.params.file));
+  if (!match) return res.status(404).json({ error: 'Image not found.' });
+
+  const image = await ImageModel.findById(match[1]);
+  if (!image) return res.status(404).json({ error: 'Image not found.' });
+
+  res.removeHeader('Pragma');
+  res.removeHeader('Expires');
+  res.setHeader('Content-Type', image.mime);
+  res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+  // Images never run scripts, even SVGs opened directly in a tab.
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  return res.send(image.data);
+});
+
+app.post('/api/uploads', requireAdmin, async (req, res) => {
+  const dataUrl = text(bodyOf(req).dataUrl, 20_000_000);
+  if (!dataUrl.startsWith('data:')) {
+    return res.status(400).json({ error: 'Please upload an image file.' });
   }
+  const url = await saveImageDataUrl(dataUrl);
+  return res.status(201).json({ url });
 });
 
-// Store Settings
+// ---------------------------------------------------------------------------
+// Admin authentication
+// ---------------------------------------------------------------------------
 
-// Store Settings - MongoDB
+app.post('/api/auth/admin-login', async (req, res) => {
+  const limitKey = `admin-login:${clientIp(req)}`;
+  if (await isRateLimited(limitKey, 10)) {
+    return res.status(429).json({ error: 'Too many sign-in attempts. Try again in 15 minutes.' });
+  }
+
+  const body = bodyOf(req);
+  const login = text(body.email, 200).toLowerCase();
+  const password = typeof body.password === 'string' ? body.password : '';
+
+  const adminCount = await AdminModel.countDocuments();
+  const admin =
+    login === 'admin' && adminCount === 1
+      ? await AdminModel.findOne().select('+passwordHash').lean()
+      : await AdminModel.findOne({ email: login }).select('+passwordHash').lean();
+
+  if (!admin || !password || !(await bcrypt.compare(password, admin.passwordHash))) {
+    await recordHit(limitKey, 15 * 60 * 1000);
+    return res.status(401).json({ error: 'Email or password is incorrect.' });
+  }
+
+  await clearHits(limitKey);
+  return res.json({
+    success: true,
+    token: issueAdminToken(admin),
+    admin: { id: admin.id, name: admin.name, email: admin.email },
+  });
+});
+
+app.get('/api/auth/admin-session', requireAdmin, (_req, res) => {
+  const admin = res.locals.admin as { id: string; name: string; email: string };
+  res.json({ valid: true, admin: { id: admin.id, name: admin.name, email: admin.email } });
+});
+
+app.get('/api/admins', requireAdmin, async (_req, res) => {
+  const admins = await AdminModel.find().select('id name email createdAt').lean();
+  res.json(admins.map(({ id, name, email, createdAt }) => ({ id, name, email, createdAt })));
+});
+
+app.post('/api/admins', requireAdmin, async (req, res) => {
+  const body = bodyOf(req);
+  const email = text(body.email, 200).toLowerCase();
+  const password = typeof body.password === 'string' ? body.password : '';
+  const name = text(body.name, 100) || 'Store Admin';
+
+  if (!isValidEmail(email) || password.length < 14) {
+    return res.status(400).json({ error: 'Provide a valid email and a password of at least 14 characters.' });
+  }
+  if (await AdminModel.exists({ email })) {
+    return res.status(409).json({ error: 'An admin account already exists for this email.' });
+  }
+
+  const admin = {
+    id: 'admin-' + randomBytes(8).toString('hex'),
+    name,
+    email,
+    passwordHash: await bcrypt.hash(password, 12),
+    createdAt: new Date().toISOString(),
+    tokenVersion: 0,
+  };
+  await AdminModel.create(admin);
+  return res.status(201).json({ id: admin.id, name: admin.name, email: admin.email, createdAt: admin.createdAt });
+});
+
+// ---------------------------------------------------------------------------
+// Store settings
+// ---------------------------------------------------------------------------
+
+const SETTINGS_TEXT_FIELDS = [
+  'name',
+  'phone',
+  'whatsapp',
+  'email',
+  'about',
+  'address',
+  'googleAnalyticsId',
+  'googleTagManagerId',
+  'googleSiteVerification',
+  'metaPixelId',
+  'tiktokPixelId',
+] as const;
+
+function withSettingDefaults(settings: Partial<StoreSettings> | null): StoreSettings {
+  const merged = { ...DEFAULT_SETTINGS, ...(settings || {}) } as StoreSettings;
+  merged.paymentMethods = resolvePaymentMethods(merged);
+  return merged;
+}
+
+function sanitizePaymentMethods(value: unknown): PaymentMethodSetting[] {
+  if (!Array.isArray(value)) throw new HttpError(400, 'Payment methods must be a list.');
+  return value.slice(0, 20).map((raw, index) => {
+    const method = (raw && typeof raw === 'object' ? raw : {}) as Body;
+    const fee = method.deliveryFee;
+    return {
+      id: text(method.id, 60) || `method-${index + 1}`,
+      title: text(method.title, 120) || `Payment method ${index + 1}`,
+      label: text(method.label, 120),
+      details: Array.isArray(method.details)
+        ? method.details.map((d) => text(d, 300)).filter(Boolean).slice(0, 20)
+        : [],
+      deliveryFee: fee === null ? null : Math.max(0, Number(fee) || 0),
+      paymentStatus: text(method.paymentStatus, 120) || 'Pending',
+      orderMethod: text(method.orderMethod, 200) || undefined,
+      orderMethodKarachi: text(method.orderMethodKarachi, 200) || undefined,
+      orderMethodNationwide: text(method.orderMethodNationwide, 200) || undefined,
+      etaKarachi: text(method.etaKarachi, 120) || undefined,
+      etaNationwide: text(method.etaNationwide, 120) || undefined,
+      enabled: method.enabled !== false,
+    };
+  });
+}
+
 app.get('/api/settings', async (_req, res) => {
-  try {
-    let settings = await SettingsModel.findOne()
-      .select('-_id -__v -createdAt -updatedAt')
-      .lean();
-
-    if (!settings) {
-      const created = await SettingsModel.create(DEFAULT_SETTINGS);
-      settings = created.toObject();
-    }
-
-    return res.json(settings);
-  } catch (error) {
-    console.error('Failed to fetch store settings:', error);
-    return res.status(500).json({
-      error: 'Failed to load store settings.',
-    });
+  let settings = await SettingsModel.findOne().select('-_id -__v -createdAt -updatedAt').lean();
+  if (!settings) {
+    const created = await SettingsModel.create(DEFAULT_SETTINGS);
+    settings = created.toObject();
   }
+  res.json(withSettingDefaults(settings));
 });
 
 app.put('/api/settings', requireAdmin, async (req, res) => {
-  try {
-    const updates = { ...req.body };
+  const body = bodyOf(req);
+  const updates: Partial<StoreSettings> = {};
 
-    if (typeof updates.logo === 'string') {
-      updates.logo = saveImageDataUrl(updates.logo, UPLOAD_DIR);
-    }
-
-    const settings = await SettingsModel.findOneAndUpdate(
-      {},
-      { $set: updates },
-      {
-        returnDocument: 'after',
-        upsert: true,
-        runValidators: true,
-        setDefaultsOnInsert: true,
-      }
-    )
-      .select('-_id -__v -createdAt -updatedAt')
-      .lean();
-
-    return res.json(settings);
-  } catch (error) {
-    console.error('Failed to update store settings:', error);
-    return res.status(500).json({
-      error: 'Failed to save store settings.',
-    });
+  for (const field of SETTINGS_TEXT_FIELDS) {
+    if (field in body) updates[field] = text(body[field], field === 'about' ? 2000 : 300);
   }
+  if ('name' in updates && !updates.name) updates.name = DEFAULT_SETTINGS.name;
+  if ('logo' in body) updates.logo = await saveImageDataUrl(text(body.logo, 20_000_000)) || '/logo.png';
+  if ('customHeadScript' in body) updates.customHeadScript = text(body.customHeadScript, 20_000);
+  if ('trackingEnabled' in body) updates.trackingEnabled = body.trackingEnabled !== false;
+  if ('freeShippingThreshold' in body) {
+    const threshold = Number(body.freeShippingThreshold);
+    if (!Number.isFinite(threshold) || threshold < 0) {
+      return res.status(400).json({ error: 'Free shipping threshold must be a positive number.' });
+    }
+    updates.freeShippingThreshold = threshold;
+  }
+  if ('paymentMethods' in body) updates.paymentMethods = sanitizePaymentMethods(body.paymentMethods);
+
+  const settings = await SettingsModel.findOneAndUpdate(
+    {},
+    { $set: updates },
+    { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
+  )
+    .select('-_id -__v -createdAt -updatedAt')
+    .lean();
+
+  return res.json(withSettingDefaults(settings));
 });
 
-
+// ---------------------------------------------------------------------------
 // Categories
-app.get('/api/categories', async (_req, res) => {
-  try {
-    const categories = await CategoryModel.find()
-      .select('-_id -__v')
-      .lean();
+// ---------------------------------------------------------------------------
 
-    res.json(categories);
-  } catch (error) {
-    console.error('Failed to fetch categories:', error);
-    res.status(500).json({ error: 'Failed to fetch categories' });
-  }
+const CATEGORY_FIELDS = ['name', 'tagline', 'nationwide', 'emoji'] as const;
+
+function slugify(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+}
+
+async function sanitizeCategory(body: Body) {
+  const fields = pick(body, CATEGORY_FIELDS);
+  const result: Record<string, unknown> = {};
+  if ('name' in fields) result.name = text(fields.name, 80);
+  if ('tagline' in fields) result.tagline = text(fields.tagline, 200) || 'Fresh and 100% natural';
+  if ('nationwide' in fields) result.nationwide = fields.nationwide !== false;
+  if ('emoji' in fields) result.emoji = (await saveImageDataUrl(text(fields.emoji, 20_000_000))) || 'coconut';
+  return result;
+}
+
+function listCategories() {
+  return CategoryModel.find().sort({ sortOrder: 1, createdAt: 1 }).select('-_id -__v').lean();
+}
+
+app.get('/api/categories', async (_req, res) => {
+  res.json(await listCategories());
 });
 
 app.post('/api/categories', requireAdmin, async (req, res) => {
-  try {
-    const cat = req.body;
+  const body = bodyOf(req);
+  const category = await sanitizeCategory({ tagline: '', nationwide: true, emoji: 'coconut', ...body });
+  if (!category.name) return res.status(400).json({ error: 'Please provide a category name.' });
 
-    if (typeof cat.emoji === 'string') {
-      cat.emoji = saveImageDataUrl(cat.emoji, UPLOAD_DIR);
-    }
+  let id = slugify(text(body.id, 80)) || slugify(String(category.name)) || `cat-${Date.now()}`;
+  if (await CategoryModel.exists({ id })) id = `${id}-${Date.now().toString().slice(-4)}`;
 
-    if (!cat.id) {
-      cat.id = cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || ('cat-' + Date.now());
-    }
-
-    const existingCategory = await CategoryModel.findOne({ id: cat.id });
-
-    if (existingCategory) {
-      cat.id = `${cat.id}-${Date.now().toString().slice(-4)}`;
-    }
-
-    const savedCategory = await CategoryModel.create(cat);
-
-    const categoryResponse = savedCategory.toObject();
-    delete (categoryResponse as any)._id;
-    delete (categoryResponse as any).__v;
-
-    res.status(201).json(categoryResponse);
-  } catch (error) {
-    console.error('Failed to create category:', error);
-    res.status(500).json({ error: 'Failed to create category' });
-  }
+  const last = await CategoryModel.findOne().sort({ sortOrder: -1 }).select('sortOrder').lean();
+  const saved = await CategoryModel.create({ ...category, id, sortOrder: (last?.sortOrder ?? -1) + 1 });
+  const { _id, __v, ...response } = saved.toObject();
+  void _id; void __v;
+  res.status(201).json(response);
 });
 
+// Saves the full category list (used for reordering).
 app.put('/api/categories', requireAdmin, async (req, res) => {
-  try {
-    if (!Array.isArray(req.body)) {
-      return res.status(400).json({ error: 'Expected array of categories' });
-    }
+  if (!Array.isArray(req.body)) return res.status(400).json({ error: 'Expected a list of categories.' });
 
-    const categories = req.body.map((category) => ({
-      ...category,
-      emoji: typeof category.emoji === 'string'
-        ? saveImageDataUrl(category.emoji, UPLOAD_DIR)
-        : category.emoji,
-    }));
-
-    await CategoryModel.bulkWrite(
-      categories.map((category) => ({
-        updateOne: {
-          filter: { id: category.id },
-          update: { $set: category },
-          upsert: true,
-        },
-      }))
-    );
-
-    const updatedCategories = await CategoryModel.find()
-      .select('-_id -__v')
-      .lean();
-
-    res.json(updatedCategories);
-  } catch (error) {
-    console.error('Failed to update categories:', error);
-    res.status(500).json({ error: 'Failed to update categories' });
+  const operations = [];
+  for (const [index, raw] of (req.body as Body[]).entries()) {
+    const id = text(raw?.id, 80);
+    if (!id) continue;
+    const category = await sanitizeCategory(raw);
+    operations.push({
+      updateOne: {
+        filter: { id },
+        update: { $set: { ...category, id, sortOrder: index } },
+        upsert: true,
+      },
+    });
   }
+  if (operations.length) await CategoryModel.bulkWrite(operations);
+  res.json(await listCategories());
 });
 
 app.put('/api/categories/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
-    const updates = { ...req.body };
+  const updates = await sanitizeCategory(bodyOf(req));
+  if ('name' in updates && !updates.name) return res.status(400).json({ error: 'Please provide a category name.' });
 
-    if (typeof updates.emoji === 'string') {
-      updates.emoji = saveImageDataUrl(updates.emoji, UPLOAD_DIR);
-    }
+  const updated = await CategoryModel.findOneAndUpdate(
+    { id: req.params.id },
+    { $set: updates },
+    { returnDocument: 'after', runValidators: true }
+  )
+    .select('-_id -__v')
+    .lean();
 
-    delete updates._id;
-    delete updates.__v;
-
-    const updatedCategory = await CategoryModel.findOneAndUpdate(
-      { id },
-      { ...updates, id },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .select('-_id -__v')
-      .lean();
-
-    if (!updatedCategory) {
-      return res.status(404).json({ error: 'Category not found' });
-    }
-
-    res.json(updatedCategory);
-  } catch (error) {
-    console.error('Failed to update category:', error);
-    res.status(500).json({ error: 'Failed to update category' });
-  }
+  if (!updated) return res.status(404).json({ error: 'Category not found.' });
+  return res.json(updated);
 });
 
 app.delete('/api/categories/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
+  const id = req.params.id;
+  const deleted = await CategoryModel.findOneAndDelete({ id });
+  if (!deleted) return res.status(404).json({ error: 'Category not found.' });
 
-    const result = await ProductModel.updateMany(
-      { categoryId: id },
-      { $set: { categoryId: 'no-category' } }
-    );
-
-    const deletedCategory = await CategoryModel.findOneAndDelete({ id });
-
-    if (!deletedCategory) {
-      return res.status(404).json({ error: 'Category not found' });
-    }
-
-    res.json({
-      success: true,
-      id,
-      reassignedCount: result.modifiedCount,
-    });
-  } catch (error) {
-    console.error('Failed to delete category:', error);
-    res.status(500).json({ error: 'Failed to delete category' });
-  }
+  const result = await ProductModel.updateMany({ categoryId: id }, { $set: { categoryId: 'no-category' } });
+  return res.json({ success: true, id, reassignedCount: result.modifiedCount });
 });
 
+// ---------------------------------------------------------------------------
 // Products
-app.get('/api/products', async (_req, res) => {
-  try {
-    const products = await ProductModel.find()
-      .select('-_id -__v')
-      .lean();
+// ---------------------------------------------------------------------------
 
-    res.json(products);
-  } catch (error) {
-    console.error('Failed to fetch products:', error);
-    res.status(500).json({ error: 'Failed to fetch products' });
+const PRODUCT_FIELDS = [
+  'categoryId',
+  'name',
+  'image',
+  'price',
+  'originalPrice',
+  'unit',
+  'badge',
+  'description',
+  'size',
+  'howToUse',
+  'benefits',
+  'faqs',
+  'cityVisibility',
+  'allowedCityIds',
+  'inStock',
+  'variations',
+] as const;
+
+const CITY_IDS = new Set<string>(CITIES.map((city) => city.id));
+
+async function sanitizeProduct(body: Body): Promise<Record<string, unknown>> {
+  const fields = pick(body, PRODUCT_FIELDS);
+  const result: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === null || value === undefined) {
+      result[key] = null; // cleared by the admin
+      continue;
+    }
+    switch (key) {
+      case 'price':
+      case 'originalPrice': {
+        const amount = Number(value);
+        if (!Number.isFinite(amount) || amount < 0) throw new HttpError(400, 'Prices must be positive numbers.');
+        result[key] = amount;
+        break;
+      }
+      case 'image':
+        result.image = await saveImageDataUrl(text(value, 20_000_000));
+        break;
+      case 'description':
+      case 'howToUse':
+        result[key] = text(value, 5000);
+        break;
+      case 'benefits':
+        result.benefits = Array.isArray(value) ? value.map((b) => text(b, 300)).filter(Boolean).slice(0, 30) : [];
+        break;
+      case 'faqs':
+        result.faqs = Array.isArray(value)
+          ? value
+              .map((f) => ({ question: text((f as Body)?.question, 300), answer: text((f as Body)?.answer, 2000) }))
+              .filter((f) => f.question && f.answer)
+              .slice(0, 30)
+          : [];
+        break;
+      case 'allowedCityIds':
+        result.allowedCityIds = Array.isArray(value) ? value.map(String).filter((id) => CITY_IDS.has(id)) : [];
+        break;
+      case 'cityVisibility':
+        if (!['nationwide', 'karachi_only', 'custom'].includes(String(value))) {
+          throw new HttpError(400, 'Invalid city visibility option.');
+        }
+        result.cityVisibility = value;
+        break;
+      case 'inStock':
+        result.inStock = value !== false;
+        break;
+      case 'variations':
+        result.variations = Array.isArray(value) ? value : [];
+        break;
+      default:
+        result[key] = text(value, 300);
+    }
   }
+  return result;
+}
+
+app.get('/api/products', async (_req, res) => {
+  res.json(await ProductModel.find().select('-_id -__v').lean());
 });
 
 app.post('/api/products', requireAdmin, async (req, res) => {
-  try {
-    const newProduct = req.body;
+  const body = bodyOf(req);
+  const product = await sanitizeProduct(body);
+  for (const key of Object.keys(product)) if (product[key] === null) delete product[key];
 
-    if (typeof newProduct.image === 'string') {
-      newProduct.image = saveImageDataUrl(newProduct.image, UPLOAD_DIR);
-    }
+  if (!product.name) return res.status(400).json({ error: 'Please enter a product name.' });
+  if (product.price === undefined) return res.status(400).json({ error: 'Please enter a product price.' });
+  if (!product.image) return res.status(400).json({ error: 'Please add a product image.' });
 
-    if (!newProduct.id) {
-      newProduct.id = 'p-' + Date.now();
-    }
+  let id = text(body.id, 80) || `p-${Date.now()}`;
+  if (await ProductModel.exists({ id })) id = `p-${Date.now()}-${randomBytes(2).toString('hex')}`;
 
-    if (!newProduct.benefits) newProduct.benefits = [];
-    if (!newProduct.faqs) newProduct.faqs = [];
-    if (!newProduct.cityVisibility) newProduct.cityVisibility = 'nationwide';
-    if (newProduct.inStock === undefined) newProduct.inStock = true;
-
-    const savedProduct = await ProductModel.create(newProduct);
-
-    const productResponse = savedProduct.toObject();
-    delete (productResponse as any)._id;
-    delete (productResponse as any).__v;
-
-    res.status(201).json(productResponse);
-  } catch (error) {
-    console.error('Failed to create product:', error);
-    res.status(500).json({ error: 'Failed to create product' });
-  }
+  const saved = await ProductModel.create({
+    benefits: [],
+    faqs: [],
+    cityVisibility: 'nationwide',
+    inStock: true,
+    description: '',
+    categoryId: 'no-category',
+    ...product,
+    id,
+  });
+  const { _id, __v, ...response } = saved.toObject();
+  void _id; void __v;
+  res.status(201).json(response);
 });
 
-// Update Product - MongoDB
 app.put('/api/products/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
-    const updates = { ...req.body };
+  const updates = await sanitizeProduct(bodyOf(req));
+  if ('name' in updates && !updates.name) return res.status(400).json({ error: 'Please enter a product name.' });
+  if ('price' in updates && updates.price === null) return res.status(400).json({ error: 'Please enter a product price.' });
+  if ('image' in updates && !updates.image) return res.status(400).json({ error: 'Please add a product image.' });
 
-    if (typeof updates.image === 'string') {
-      updates.image = saveImageDataUrl(updates.image, UPLOAD_DIR);
-    }
+  const updated = await ProductModel.findOneAndUpdate({ id: req.params.id }, toMongoUpdate(updates), {
+    returnDocument: 'after',
+    runValidators: true,
+  })
+    .select('-_id -__v')
+    .lean();
 
-    delete updates._id;
-    delete updates.__v;
-
-    const updatedProduct = await ProductModel.findOneAndUpdate(
-      { id },
-      { ...updates, id },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .select('-_id -__v')
-      .lean();
-
-    if (!updatedProduct) {
-      return res.status(404).json({ error: 'Product not found' });
-    }
-
-    return res.json(updatedProduct);
-  } catch (error) {
-    console.error('Failed to update product:', error);
-    return res.status(500).json({ error: 'Failed to update product' });
-  }
+  if (!updated) return res.status(404).json({ error: 'Product not found.' });
+  return res.json(updated);
 });
 
-// Delete Product - MongoDB
 app.delete('/api/products/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
-
-    const deletedProduct = await ProductModel.findOneAndDelete({ id });
-
-    if (!deletedProduct) {
-      return res.status(404).json({ error: 'Product not found' });
-    }
-
-    return res.json({ success: true, id });
-  } catch (error) {
-    console.error('Failed to delete product:', error);
-    return res.status(500).json({ error: 'Failed to delete product' });
-  }
+  const deleted = await ProductModel.findOneAndDelete({ id: req.params.id });
+  if (!deleted) return res.status(404).json({ error: 'Product not found.' });
+  return res.json({ success: true, id: req.params.id });
 });
 
-// Banners (Hero slides)
+// ---------------------------------------------------------------------------
+// Hero banners
+// ---------------------------------------------------------------------------
+
+const BANNER_FIELDS = ['eyebrow', 'title', 'subtitle', 'price', 'cta', 'image', 'align', 'tone'] as const;
+
+async function sanitizeBanner(body: Body) {
+  const fields = pick(body, BANNER_FIELDS);
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === 'image') result.image = await saveImageDataUrl(text(value, 20_000_000));
+    else if (key === 'align') result.align = value === 'left' ? 'left' : 'right';
+    else if (key === 'tone') result.tone = ['palm', 'cream', 'coral'].includes(String(value)) ? value : 'palm';
+    else result[key] = text(value, 300);
+  }
+  return result;
+}
+
+function listBanners() {
+  return BannerModel.find().sort({ sortOrder: 1, createdAt: 1 }).select('-_id -__v').lean();
+}
+
 app.get('/api/banners', async (_req, res) => {
-  try {
-    const banners = await BannerModel.find()
-      .select('-_id -__v')
-      .lean();
-
-    res.json(banners);
-  } catch (error) {
-    console.error('Failed to fetch banners:', error);
-    res.status(500).json({ error: 'Failed to fetch banners' });
-  }
+  res.json(await listBanners());
 });
 
+// Saves the full slider (adds, edits, deletes and order in one call).
 app.put('/api/banners', requireAdmin, async (req, res) => {
-  try {
-    if (!Array.isArray(req.body)) {
-      return res.status(400).json({ error: 'Expected array of slides' });
-    }
-
-    const banners = req.body.map((slide) => ({
-      ...slide,
-      image: typeof slide.image === 'string'
-        ? saveImageDataUrl(slide.image, UPLOAD_DIR)
-        : slide.image,
-    }));
-
-    if (banners.length > 0) {
-      await BannerModel.bulkWrite(
-        banners.map((banner) => ({
-          updateOne: {
-            filter: { id: banner.id },
-            update: { $set: banner },
-            upsert: true,
-          },
-        }))
-      );
-    }
-
-    await BannerModel.deleteMany({
-      id: { $nin: banners.map((banner) => banner.id) },
-    });
-
-    const updatedBanners = await BannerModel.find()
-      .select('-_id -__v')
-      .lean();
-
-    res.json(updatedBanners);
-  } catch (error) {
-    console.error('Failed to update banners:', error);
-    res.status(500).json({ error: 'Failed to update banners' });
+  if (!Array.isArray(req.body) || req.body.length === 0) {
+    return res.status(400).json({ error: 'At least one hero banner is required.' });
   }
+
+  const slides = [];
+  for (const [index, raw] of (req.body as Body[]).entries()) {
+    const id = text(raw?.id, 80) || `h-${Date.now()}-${index}`;
+    const slide = await sanitizeBanner(raw);
+    for (const field of ['eyebrow', 'title', 'subtitle', 'price', 'cta', 'image'] as const) {
+      if (!slide[field]) {
+        return res.status(400).json({ error: `Banner #${index + 1}: please fill in the ${field} field.` });
+      }
+    }
+    slides.push({ ...slide, id, sortOrder: index });
+  }
+
+  await BannerModel.bulkWrite(
+    slides.map((slide) => ({ updateOne: { filter: { id: slide.id }, update: { $set: slide }, upsert: true } }))
+  );
+  await BannerModel.deleteMany({ id: { $nin: slides.map((slide) => slide.id) } });
+  return res.json(await listBanners());
 });
 
 app.put('/api/banners/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
-    const updates = { ...req.body };
+  const updated = await BannerModel.findOneAndUpdate(
+    { id: req.params.id },
+    { $set: await sanitizeBanner(bodyOf(req)) },
+    { returnDocument: 'after', runValidators: true }
+  )
+    .select('-_id -__v')
+    .lean();
 
-    if (typeof updates.image === 'string') {
-      updates.image = saveImageDataUrl(updates.image, UPLOAD_DIR);
-    }
-
-    delete updates._id;
-    delete updates.__v;
-
-    const updatedBanner = await BannerModel.findOneAndUpdate(
-      { id },
-      { ...updates, id },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .select('-_id -__v')
-      .lean();
-
-    if (!updatedBanner) {
-      return res.status(404).json({ error: 'Banner not found' });
-    }
-
-    res.json(updatedBanner);
-  } catch (error) {
-    console.error('Failed to update banner:', error);
-    res.status(500).json({ error: 'Failed to update banner' });
-  }
+  if (!updated) return res.status(404).json({ error: 'Banner not found.' });
+  return res.json(updated);
 });
-// Orders
-// Orders
-app.get('/api/orders', requireAdmin, async (_req, res) => {
-  try {
-    const orders = await OrderModel.find()
-      .select('-_id -__v')
-      .sort({ createdAt: -1 })
-      .lean();
 
-    res.json(orders);
-  } catch (error) {
-    console.error('Failed to fetch orders:', error);
-    res.status(500).json({ error: 'Failed to fetch orders' });
+// ---------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------
+
+const ORDER_STAGES = ['placed', 'prep', 'transit', 'delivered'] as const;
+
+app.get('/api/orders', requireAdmin, async (_req, res) => {
+  res.json(await OrderModel.find().select('-_id -__v').sort({ createdAt: -1 }).lean());
+});
+
+// Public order status for the customer's confirmation screen (needs the order phone number).
+app.get('/api/orders/track/:ref', async (req, res) => {
+  const phone = digitsOf(req.query.phone);
+  const order = await OrderModel.findOne({ ref: req.params.ref })
+    .select('ref stage paymentStatus deliveryFee total eta phone')
+    .lean();
+
+  const orderPhone = digitsOf(order?.phone);
+  if (!order || phone.length < 7 || orderPhone.slice(-7) !== phone.slice(-7)) {
+    return res.status(404).json({ error: 'Order not found.' });
   }
+  return res.json({
+    ref: order.ref,
+    stage: order.stage || 'placed',
+    paymentStatus: order.paymentStatus,
+    deliveryFee: order.deliveryFee,
+    total: order.total,
+    eta: order.eta,
+  });
 });
 
 app.get('/api/orders/:ref', requireAdmin, async (req, res) => {
-  try {
-    const order = await OrderModel.findOne({ ref: req.params.ref })
-      .select('-_id -__v')
-      .lean();
-
-    if (!order) {
-      return res.status(404).json({ error: 'Order not found' });
-    }
-
-    res.json(order);
-  } catch (error) {
-    console.error('Failed to fetch order:', error);
-    res.status(500).json({ error: 'Failed to fetch order' });
-  }
+  const order = await OrderModel.findOne({ ref: req.params.ref }).select('-_id -__v').lean();
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+  return res.json(order);
 });
+
+async function createOrderWithUniqueRef(order: Omit<OrderDetails, 'ref'>) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const digits = attempt < 4 ? 6 : 8;
+    const ref = `NC-${randomInt(10 ** (digits - 1), 10 ** digits)}`;
+    try {
+      return await OrderModel.create({ ...order, ref });
+    } catch (error) {
+      if ((error as { code?: number })?.code !== 11000) throw error;
+    }
+  }
+  throw new Error('Could not generate a unique order reference.');
+}
 
 app.post('/api/orders', async (req, res) => {
-  try {
-    const order = { ...req.body };
+  await enforceRateLimit(
+    `orders:${clientIp(req)}`,
+    30,
+    60 * 60 * 1000,
+    'Too many orders from this connection. Please contact the store on WhatsApp.'
+  );
 
-    if (Array.isArray(order.items)) {
-      order.items = order.items.map((item: { image?: string }) => ({
-        ...item,
-        image:
-          typeof item.image === 'string'
-            ? saveImageDataUrl(item.image, UPLOAD_DIR)
-            : item.image,
-      }));
+  const body = bodyOf(req) as Partial<OrderRequest> & Body;
+  const mode = body.mode === 'pickup' ? 'pickup' : 'delivery';
+  const pickup = mode === 'pickup' ? PICKUP_LOCATIONS.find((p) => p.id === body.pickupId) ?? PICKUP_LOCATIONS[0] : null;
+  const requestedCity = CITIES.some((city) => city.id === body.cityId) ? (body.cityId as CityId) : null;
+  const coverage =
+    body.coverage === 'karachi' || body.coverage === 'nationwide'
+      ? body.coverage
+      : requestedCity === 'karachi'
+        ? 'karachi'
+        : 'nationwide';
+  const cityId: CityId | null = mode === 'pickup' ? null : coverage === 'karachi' ? 'karachi' : requestedCity;
+  const location = { mode, coverage, cityId } as const;
+
+  const customerName = text(body.customerName, 100);
+  const phone = text(body.phone, 30);
+  const deliveryArea = text(body.deliveryArea, 120);
+  const notes = text(body.notes, 1000);
+  const address = mode === 'pickup' ? pickup?.address ?? '' : text(body.address, 600);
+
+  if (!customerName) throw new OrderValidationError('Please enter your name.');
+  if (!isValidPhone(phone)) throw new OrderValidationError('Please enter a valid phone number (e.g. 03XX XXX XXXX).');
+  if (mode === 'delivery' && address.length < 5) throw new OrderValidationError('Please enter your complete delivery address.');
+
+  const requestedItems = Array.isArray(body.items) ? body.items : [];
+  const productIds = requestedItems.map((item) => String(item?.productId));
+  const products = (await ProductModel.find({ id: { $in: productIds } }).lean()) as Product[];
+  const items = buildOrderItems(requestedItems, products);
+
+  for (const item of items) {
+    const product = products.find((p) => p.id === item.productId)!;
+    if (!isProductVisibleInLocation(product, location)) {
+      throw new OrderValidationError(`"${product.name}" is not available for your delivery location.`);
     }
-
-    if (!order.ref) {
-      order.ref = 'NC-' + Math.floor(100000 + Math.random() * 900000);
-    }
-
-    if (!order.placedAt) {
-      order.placedAt = new Date().toLocaleString('en-PK', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-    }
-
-    if (!order.stage) {
-      order.stage = 'placed';
-    }
-
-    const savedOrder = await OrderModel.create(order);
-
-    // Update matching customer order count and total spent
-    const orderTotal = Number(order.total) || 0;
-    const cleanOrderPhone = (order.phone || '').replace(/\D/g, '');
-
-    let customer = null;
-
-    if (order.customerId) {
-      customer = await CustomerModel.findOne({ id: order.customerId });
-    }
-
-    if (!customer && order.customerEmail) {
-      customer = await CustomerModel.findOne({
-        email: String(order.customerEmail).trim().toLowerCase(),
-      });
-    }
-
-    if (!customer && cleanOrderPhone.length >= 7) {
-      const customers = await CustomerModel.find();
-
-      customer =
-        customers.find((c) => {
-          const cleanCustPhone = (c.phone || '').replace(/\D/g, '');
-
-          return (
-            cleanCustPhone.length >= 7 &&
-            (
-              cleanOrderPhone.endsWith(cleanCustPhone.slice(-7)) ||
-              cleanCustPhone.endsWith(cleanOrderPhone.slice(-7))
-            )
-          );
-        }) || null;
-    }
-
-    if (customer) {
-      customer.totalOrders = (customer.totalOrders || 0) + 1;
-      customer.totalSpent = (customer.totalSpent || 0) + orderTotal;
-
-      if (order.address && !customer.address) {
-        customer.address = order.address;
-      }
-
-      await customer.save();
-    }
-
-    const response = savedOrder.toObject();
-    delete (response as any)._id;
-    delete (response as any).__v;
-
-    res.status(201).json(response);
-  } catch (error) {
-    console.error('Failed to create order:', error);
-    res.status(500).json({ error: 'Failed to create order' });
   }
+
+  const settings = withSettingDefaults(await SettingsModel.findOne().lean());
+  const method = enabledPaymentMethods(settings).find((m) => m.id === body.paymentMethodId);
+  if (!method) throw new OrderValidationError('Please choose an available payment method.');
+
+  const isPickup = mode === 'pickup';
+  const isKarachi = isKarachiLocation(location);
+  const pricing = computePricing({
+    subtotal: cartTotal(items),
+    method,
+    isPickup,
+    freeShippingThreshold: settings.freeShippingThreshold,
+    voucherCode: typeof body.voucherCode === 'string' ? body.voucherCode : null,
+  });
+
+  const customer = await findCustomerForRequest(req);
+
+  const saved = await createOrderWithUniqueRef({
+    mode,
+    cityId,
+    deliveryArea: deliveryArea || undefined,
+    pickup,
+    address,
+    phone,
+    customerName,
+    customerEmail: customer?.email || '',
+    customerId: customer?.id,
+    items,
+    itemsTotal: pricing.subtotal,
+    discount: pricing.discount,
+    voucherCode: pricing.voucherCode || undefined,
+    tax: pricing.tax,
+    deliveryFee: pricing.deliveryFee,
+    total: pricing.total,
+    paymentMethod:
+      (isKarachi ? method.orderMethodKarachi : method.orderMethodNationwide) ||
+      method.orderMethod ||
+      method.title ||
+      'Payment method',
+    paymentMethodId: method.id,
+    paymentStatus: method.paymentStatus || 'Pending',
+    notes: notes || undefined,
+    placedAt: karachiDateTime(),
+    eta: isPickup ? pickup?.readyIn || '20–30 min' : (isKarachi ? method.etaKarachi : method.etaNationwide) || 'To be confirmed',
+    stage: 'placed',
+  });
+
+  if (customer) {
+    await CustomerModel.updateOne(
+      { id: customer.id },
+      {
+        $inc: { totalOrders: 1, totalSpent: pricing.total },
+        ...(!customer.address && mode === 'delivery' ? { $set: { address } } : {}),
+      }
+    );
+  }
+
+  const { _id, __v, ...response } = saved.toObject();
+  void _id; void __v;
+  return res.status(201).json(response);
 });
 
+const ORDER_EDIT_FIELDS = ['stage', 'phone', 'address', 'paymentMethod', 'paymentStatus', 'notes', 'customerName'] as const;
+
 app.put('/api/orders/:ref', requireAdmin, async (req, res) => {
-  try {
-    const updates = { ...req.body };
-
-    delete updates._id;
-    delete updates.__v;
-    delete updates.ref;
-
-    if (Array.isArray(updates.items)) {
-      updates.items = updates.items.map((item: { image?: string }) => ({
-        ...item,
-        image:
-          typeof item.image === 'string'
-            ? saveImageDataUrl(item.image, UPLOAD_DIR)
-            : item.image,
-      }));
-    }
-
-    const updatedOrder = await OrderModel.findOneAndUpdate(
-      { ref: req.params.ref },
-      { $set: updates },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .select('-_id -__v')
-      .lean();
-
-    if (!updatedOrder) {
-      return res.status(404).json({ error: 'Order not found' });
-    }
-
-    res.json(updatedOrder);
-  } catch (error) {
-    console.error('Failed to update order:', error);
-    res.status(500).json({ error: 'Failed to update order' });
+  const fields = pick(bodyOf(req), ORDER_EDIT_FIELDS);
+  const updates: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) updates[key] = text(value, key === 'notes' ? 1000 : 600);
+  if ('stage' in updates && !ORDER_STAGES.includes(updates.stage as (typeof ORDER_STAGES)[number])) {
+    return res.status(400).json({ error: 'Invalid order stage.' });
   }
+  if ('phone' in updates && !updates.phone) return res.status(400).json({ error: 'Phone number is required.' });
+  if ('address' in updates && !updates.address) return res.status(400).json({ error: 'Address is required.' });
+
+  const updated = await OrderModel.findOneAndUpdate(
+    { ref: req.params.ref },
+    { $set: updates },
+    { returnDocument: 'after', runValidators: true }
+  )
+    .select('-_id -__v')
+    .lean();
+
+  if (!updated) return res.status(404).json({ error: 'Order not found.' });
+  return res.json(updated);
 });
 
 app.put('/api/orders/:ref/status', requireAdmin, async (req, res) => {
-  try {
-    const { stage } = req.body;
-
-    const updatedOrder = await OrderModel.findOneAndUpdate(
-      { ref: req.params.ref },
-      { $set: { stage } },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .select('-_id -__v')
-      .lean();
-
-    if (!updatedOrder) {
-      return res.status(404).json({ error: 'Order not found' });
-    }
-
-    res.json(updatedOrder);
-  } catch (error) {
-    console.error('Failed to update order status:', error);
-    res.status(500).json({ error: 'Failed to update order status' });
+  const stage = bodyOf(req).stage;
+  if (!ORDER_STAGES.includes(stage as (typeof ORDER_STAGES)[number])) {
+    return res.status(400).json({ error: 'Invalid order stage.' });
   }
+  const updated = await OrderModel.findOneAndUpdate(
+    { ref: req.params.ref },
+    { $set: { stage } },
+    { returnDocument: 'after', runValidators: true }
+  )
+    .select('-_id -__v')
+    .lean();
+
+  if (!updated) return res.status(404).json({ error: 'Order not found.' });
+  return res.json(updated);
 });
 
 app.delete('/api/orders/:ref', requireAdmin, async (req, res) => {
-  try {
-    const deletedOrder = await OrderModel.findOneAndDelete({
-      ref: req.params.ref,
-    });
-
-    if (!deletedOrder) {
-      return res.status(404).json({ error: 'Order not found' });
-    }
-
-    res.json({ success: true, ref: req.params.ref });
-  } catch (error) {
-    console.error('Failed to delete order:', error);
-    res.status(500).json({ error: 'Failed to delete order' });
-  }
+  const deleted = await OrderModel.findOneAndDelete({ ref: req.params.ref });
+  if (!deleted) return res.status(404).json({ error: 'Order not found.' });
+  return res.json({ success: true, ref: req.params.ref });
 });
 
-// --- Customers API ---
+// ---------------------------------------------------------------------------
+// Customers
+// ---------------------------------------------------------------------------
+
+const MIN_CUSTOMER_PASSWORD = 6;
+const MIN_ADMIN_PASSWORD = 14;
+
 app.get('/api/customers', requireAdmin, async (_req, res) => {
-  try {
-    const customers = await CustomerModel.find()
-      .select('-_id -__v -passwordHash')
-      .lean();
-
-    res.json(customers);
-  } catch (error) {
-    console.error('Failed to fetch customers:', error);
-    res.status(500).json({ error: 'Failed to fetch customers' });
-  }
+  res.json(await CustomerModel.find().select(CUSTOMER_PUBLIC_FIELDS).sort({ createdAt: -1 }).lean());
 });
 
+// Public sign-up, or account creation by an admin (admins may also set status and notes).
 app.post('/api/customers', async (req, res) => {
-  try {
-    const customer = { ...req.body };
-
-    if (!customer.id) {
-      customer.id = 'cust-' + Date.now();
-    }
-
-    if (!customer.registeredAt) {
-      customer.registeredAt = new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
-    }
-
-    if (!customer.status) customer.status = 'active';
-    if (customer.totalOrders === undefined) customer.totalOrders = 0;
-    if (customer.totalSpent === undefined) customer.totalSpent = 0;
-
-    const password = (customer.password || '123456').trim();
-
-    customer.email = (customer.email || '').trim().toLowerCase();
-    customer.phone = (customer.phone || '').trim();
-
-    if (!customer.email || !customer.name || !customer.phone) {
-      return res.status(400).json({
-        error: 'Name, email and phone are required.',
-      });
-    }
-
-    const existingCustomer = await CustomerModel.findOne({
-      email: customer.email,
-    });
-
-    if (existingCustomer) {
-      return res.status(400).json({
-        error: 'This email is already registered.',
-      });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 12);
-
-    const savedCustomer = await CustomerModel.create({
-      id: customer.id,
-      name: customer.name,
-      email: customer.email,
-      phone: customer.phone,
-      passwordHash,
-      city: customer.city,
-      address: customer.address,
-      registeredAt: customer.registeredAt,
-      totalOrders: customer.totalOrders,
-      totalSpent: customer.totalSpent,
-      status: customer.status,
-      notes: customer.notes,
-    });
-
-    const customerResponse = savedCustomer.toObject();
-    delete (customerResponse as any)._id;
-    delete (customerResponse as any).__v;
-    delete (customerResponse as any).passwordHash;
-
-    res.status(201).json(customerResponse);
-  } catch (error) {
-    console.error('Failed to create customer:', error);
-    res.status(500).json({ error: 'Failed to create customer' });
+  const isAdmin = !!(await findAdminForRequest(req));
+  if (!isAdmin) {
+    await enforceRateLimit(
+      `signup:${clientIp(req)}`,
+      10,
+      60 * 60 * 1000,
+      'Too many accounts created from this connection. Please try again later.'
+    );
   }
+
+  const body = bodyOf(req);
+  const name = text(body.name, 100);
+  const email = text(body.email, 200).toLowerCase();
+  const phone = text(body.phone, 30);
+  const password = typeof body.password === 'string' ? body.password.trim() : '';
+
+  if (!name) return res.status(400).json({ error: 'Please enter your full name.' });
+  if (!isValidEmail(email)) return res.status(400).json({ error: 'Please provide a valid email address.' });
+  if (!isValidPhone(phone)) return res.status(400).json({ error: 'Please provide a valid mobile number (e.g. 03XX XXX XXXX).' });
+  if (password.length < MIN_CUSTOMER_PASSWORD) {
+    return res.status(400).json({ error: `Password must be at least ${MIN_CUSTOMER_PASSWORD} characters.` });
+  }
+  if (await CustomerModel.exists({ email })) {
+    return res.status(409).json({ error: 'This email is already registered. Please sign in instead.' });
+  }
+
+  const saved = await CustomerModel.create({
+    id: `cust-${Date.now()}-${randomBytes(2).toString('hex')}`,
+    name,
+    email,
+    phone,
+    passwordHash: await bcrypt.hash(password, 12),
+    city: text(body.city, 60) || undefined,
+    address: text(body.address, 600) || undefined,
+    registeredAt: karachiDate(),
+    totalOrders: 0,
+    totalSpent: 0,
+    status: isAdmin && body.status === 'blocked' ? 'blocked' : 'active',
+    notes: isAdmin ? text(body.notes, 1000) || undefined : undefined,
+    tokenVersion: 0,
+  });
+
+  const customer = publicCustomer(saved.toObject());
+  if (isAdmin) return res.status(201).json(customer);
+  return res.status(201).json({ success: true, customer, token: issueCustomerToken(saved) });
 });
 
 app.put('/api/customers/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
-    const updates = { ...req.body };
+  const id = req.params.id;
+  const body = bodyOf(req);
+  const existing = await CustomerModel.findOne({ id }).lean();
+  if (!existing) return res.status(404).json({ error: 'Customer not found.' });
 
-    const existingCustomer = await CustomerModel.findOne({ id });
+  const $set: Record<string, unknown> = {};
+  const $inc: Record<string, number> = {};
 
-    if (!existingCustomer) {
-      return res.status(404).json({ error: 'Customer not found' });
-    }
-
-    if (updates.email) {
-      updates.email = updates.email.trim().toLowerCase();
-
-      const duplicateEmail = await CustomerModel.findOne({
-        email: updates.email,
-        id: { $ne: id },
-      });
-
-      if (duplicateEmail) {
-        return res.status(400).json({
-          error: 'This email is already registered.',
-        });
-      }
-    }
-
-    if (updates.phone) {
-      updates.phone = updates.phone.trim();
-    }
-
-    const newPassword =
-      typeof updates.password === 'string'
-        ? updates.password.trim()
-        : '';
-
-    delete updates.password;
-    delete updates.passwordHash;
-    delete updates._id;
-    delete updates.__v;
-    delete updates.id;
-
-    const updateFields: Record<string, unknown> = { ...updates };
-
-    if (newPassword) {
-      updateFields.passwordHash = await bcrypt.hash(newPassword, 12);
-    }
-
-    const updatedCustomer = await CustomerModel.findOneAndUpdate(
-      { id },
-      { $set: updateFields },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .select('-_id -__v -passwordHash')
-      .lean();
-
-    res.json(updatedCustomer);
-  } catch (error) {
-    console.error('Failed to update customer:', error);
-    res.status(500).json({ error: 'Failed to update customer' });
+  if ('name' in body) {
+    $set.name = text(body.name, 100);
+    if (!$set.name) return res.status(400).json({ error: 'Customer name is required.' });
   }
+  if ('email' in body) {
+    const email = text(body.email, 200).toLowerCase();
+    if (!isValidEmail(email)) return res.status(400).json({ error: 'Please provide a valid email address.' });
+    if (await CustomerModel.exists({ email, id: { $ne: id } })) {
+      return res.status(409).json({ error: 'This email is already registered.' });
+    }
+    $set.email = email;
+  }
+  if ('phone' in body) {
+    const phone = text(body.phone, 30);
+    if (!isValidPhone(phone)) return res.status(400).json({ error: 'Please provide a valid mobile number.' });
+    $set.phone = phone;
+  }
+  for (const field of ['city', 'address', 'notes'] as const) {
+    if (field in body) $set[field] = text(body[field], field === 'notes' ? 1000 : 600);
+  }
+  if ('status' in body) {
+    $set.status = body.status === 'blocked' ? 'blocked' : 'active';
+    if ($set.status === 'blocked' && existing.status !== 'blocked') $inc.tokenVersion = 1;
+  }
+  const password = typeof body.password === 'string' ? body.password.trim() : '';
+  if (password) {
+    if (password.length < MIN_CUSTOMER_PASSWORD) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_CUSTOMER_PASSWORD} characters.` });
+    }
+    $set.passwordHash = await bcrypt.hash(password, 12);
+    $inc.tokenVersion = 1;
+  }
+
+  const updated = await CustomerModel.findOneAndUpdate(
+    { id },
+    { ...(Object.keys($set).length ? { $set } : {}), ...(Object.keys($inc).length ? { $inc } : {}) },
+    { returnDocument: 'after', runValidators: true }
+  )
+    .select(CUSTOMER_PUBLIC_FIELDS)
+    .lean();
+
+  return res.json(updated);
 });
 
 app.delete('/api/customers/:id', requireAdmin, async (req, res) => {
-  try {
-    const id = req.params.id;
-
-    const deletedCustomer = await CustomerModel.findOneAndDelete({ id });
-
-    if (!deletedCustomer) {
-      return res.status(404).json({ error: 'Customer not found' });
-    }
-
-    res.json({ success: true, id });
-  } catch (error) {
-    console.error('Failed to delete customer:', error);
-    res.status(500).json({ error: 'Failed to delete customer' });
-  }
+  const deleted = await CustomerModel.findOneAndDelete({ id: req.params.id });
+  if (!deleted) return res.status(404).json({ error: 'Customer not found.' });
+  return res.json({ success: true, id: req.params.id });
 });
 
-// Customer Authentication (Accepts Email or Phone)
+// ---------------------------------------------------------------------------
+// Customer authentication (email or mobile number + password)
+// ---------------------------------------------------------------------------
+
 app.post('/api/auth/customer-login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({
-        error: 'Email/Mobile and password are required.',
-      });
-    }
-
-    const loginId = String(email).trim().toLowerCase();
-    const rawDigits = String(email).trim().replace(/\D/g, '');
-
-    const customer = await CustomerModel.findOne({
-      $or: [
-        { email: loginId },
-        ...(rawDigits.length >= 7
-          ? [{ phone: { $regex: rawDigits.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' } }]
-          : []),
-      ],
-    }).select('+passwordHash');
-
-    if (!customer) {
-      return res.status(404).json({
-        error: 'No account found with this email or mobile number.',
-      });
-    }
-
-    if (customer.status === 'blocked') {
-      return res.status(403).json({
-        error: 'This customer account has been suspended by store admin.',
-      });
-    }
-
-    const passwordMatches = await bcrypt.compare(
-      String(password).trim(),
-      customer.passwordHash
-    );
-
-    if (!passwordMatches) {
-      return res.status(401).json({
-        error: 'Incorrect password. Please verify and try again.',
-      });
-    }
-
-    const customerResponse = customer.toObject();
-    delete (customerResponse as any)._id;
-    delete (customerResponse as any).__v;
-    delete (customerResponse as any).passwordHash;
-
-    res.json({ success: true, customer: customerResponse });
-  } catch (error) {
-    console.error('Customer login failed:', error);
-    res.status(500).json({ error: 'Customer login failed' });
+  const limitKey = `customer-login:${clientIp(req)}`;
+  if (await isRateLimited(limitKey, 20)) {
+    return res.status(429).json({ error: 'Too many sign-in attempts. Please try again in 15 minutes.' });
   }
+
+  const body = bodyOf(req);
+  const login = text(body.email, 200);
+  const password = typeof body.password === 'string' ? body.password.trim() : '';
+  if (!login || !password) {
+    return res.status(400).json({ error: 'Email/Mobile and password are required.' });
+  }
+
+  const digits = digitsOf(login);
+  const customer = await CustomerModel.findOne({
+    $or: [
+      { email: login.toLowerCase() },
+      ...(!login.includes('@') && digits.length >= 10 ? [{ phone: { $regex: phoneSuffixRegex(digits) } }] : []),
+    ],
+  })
+    .select('+passwordHash')
+    .lean();
+
+  if (!customer || !(await bcrypt.compare(password, customer.passwordHash))) {
+    await recordHit(limitKey, 15 * 60 * 1000);
+    return res.status(401).json({ error: 'Email/mobile number or password is incorrect.' });
+  }
+  if (customer.status === 'blocked') {
+    return res.status(403).json({ error: 'This customer account has been suspended by the store admin.' });
+  }
+
+  await clearHits(limitKey);
+  return res.json({ success: true, customer: publicCustomer(customer), token: issueCustomerToken(customer) });
 });
-// OTP-based Forgot Password Flow (Dispatches to Email)
-app.post('/api/auth/forgot-password/request-otp', async (req, res) => {
-  const { email, role } = req.body; // role: 'admin' | 'customer'
-  if (!email) {
-    return res.status(400).json({ error: 'Email address is required.' });
-  }
 
-  const normalizedEmail = email.trim().toLowerCase();
+app.get('/api/auth/customer-session', async (req, res) => {
+  const customer = await findCustomerForRequest(req);
+  if (!customer) return res.status(401).json({ valid: false, error: 'Please sign in again.' });
+  return res.json({ valid: true, customer: publicCustomer(customer) });
+});
 
+// ---------------------------------------------------------------------------
+// Password reset with emailed 6-digit codes
+// ---------------------------------------------------------------------------
 
-if (role === 'admin') {
-  const adminExists = await AdminModel.exists({
-    email: normalizedEmail,
+async function sendVerificationEmail(toEmail: string, otpCode: string): Promise<void> {
+  const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const smtpPort = Number(process.env.SMTP_PORT) || 587;
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+
+  if (!smtpUser || !smtpPass) throw new Error('SMTP credentials are not configured.');
+
+  const transporter = nodemailer.createTransport({
+    host: smtpHost,
+    port: smtpPort,
+    secure: smtpPort === 465,
+    auth: { user: smtpUser, pass: smtpPass },
   });
 
-  if (!adminExists) {
-    return res.status(404).json({
-      error: 'No admin account found with this email address.',
-    });
-  }
-} else {
+  await transporter.sendMail({
+    from: `"Natura Coco Fresh" <${smtpUser}>`,
+    to: toEmail,
+    subject: 'Your Natura Coco Password Reset Verification Code',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #faf9f6;">
+        <h2 style="color: #1a4d2e; margin-bottom: 8px;">Natura Coco - Account Security</h2>
+        <p style="color: #4a5568; font-size: 14px;">Here is your 6-digit verification code to reset your account password:</p>
+        <div style="background: #ffffff; border: 2px dashed #166534; padding: 18px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #166534; border-radius: 12px; margin: 20px 0;">
+          ${otpCode}
+        </div>
+        <p style="color: #718096; font-size: 12px; line-height: 1.5;">This code will expire in 10 minutes. If you did not initiate this request, please safely ignore this email.</p>
+      </div>
+    `,
+  });
+}
 
-    const customer = await CustomerModel.findOne({
-      email: normalizedEmail,
-    });
+function hashOtp(email: string, otp: string): string {
+  return createHmac('sha256', tokenSecret).update(`${email}:${otp}`).digest('hex');
+}
 
-    if (!customer) {
-      return res.status(404).json({
-        error: 'No customer account registered with this email.',
-      });
-    }
-  }
+app.post('/api/auth/forgot-password/request-otp', async (req, res) => {
+  const body = bodyOf(req);
+  const email = text(body.email, 200).toLowerCase();
+  const role = body.role === 'admin' ? 'admin' : 'customer';
+  if (!isValidEmail(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
 
-  // Generate 6-digit OTP
-   // Generate secure 6-digit OTP
+  await enforceRateLimit(`otp-ip:${clientIp(req)}`, 10, 60 * 60 * 1000, 'Too many reset requests. Please try again later.');
+  await enforceRateLimit(`otp-email:${role}:${email}`, 1, 60 * 1000, 'Please wait one minute before requesting another code.');
+
+  const accountExists =
+    role === 'admin' ? await AdminModel.exists({ email }) : await CustomerModel.exists({ email });
+
+  // The same answer is returned whether or not the account exists, so the form
+  // cannot be used to discover registered email addresses.
+  const message = `If an account exists for ${email}, a 6-digit verification code has been sent. Please check your inbox and spam folder.`;
+  if (!accountExists) return res.json({ success: true, message });
+
   const otp = randomInt(100000, 1000000).toString();
-  const expiresAt = Date.now() + 10 * 60 * 1000;
+  await PasswordResetModel.findOneAndUpdate(
+    { email, role },
+    { $set: { otpHash: hashOtp(email, otp), attempts: 0, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } },
+    { upsert: true }
+  );
 
   try {
-    await sendVerificationEmail(normalizedEmail, otp);
-
-    otpStore.set(normalizedEmail, {
-      otp,
-      expiresAt,
-      role: role === 'admin' ? 'admin' : 'customer',
-    });
-
-    return res.json({
-      success: true,
-      message: `A 6-digit verification code has been dispatched to ${normalizedEmail}. Please check your inbox and spam folder.`,
-    });
+    await sendVerificationEmail(email, otp);
   } catch (error) {
     console.error('[EMAIL ERROR] OTP email dispatch failed:', error);
-
-    return res.status(500).json({
-      error: 'Unable to send verification email. Please try again later.',
-    });
+    await PasswordResetModel.deleteOne({ email, role });
+    return res.status(500).json({ error: 'Unable to send verification email. Please try again later.' });
   }
-  });
+
+  return res.json({ success: true, message });
+});
 
 app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
-  const { email, otp, newPassword, role } = req.body;
+  const body = bodyOf(req);
+  const email = text(body.email, 200).toLowerCase();
+  const otp = text(body.otp, 10);
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword.trim() : '';
+  const role = body.role === 'admin' ? 'admin' : 'customer';
+
   if (!email || !otp || !newPassword) {
-    return res.status(400).json({ error: 'Email, OTP code, and new password are required.' });
+    return res.status(400).json({ error: 'Email, verification code and new password are required.' });
+  }
+  const minLength = role === 'admin' ? MIN_ADMIN_PASSWORD : MIN_CUSTOMER_PASSWORD;
+  if (newPassword.length < minLength) {
+    return res.status(400).json({ error: `Password must be at least ${minLength} characters.` });
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
-  const cached = otpStore.get(normalizedEmail);
-
-  if (!cached) {
-    return res.status(400).json({ error: 'No pending reset code found for this email. Please request a new code.' });
+  const entry = await PasswordResetModel.findOne({ email, role });
+  if (!entry || entry.expiresAt.getTime() < Date.now()) {
+    return res.status(400).json({ error: 'No valid reset code found for this email. Please request a new code.' });
+  }
+  if (entry.attempts >= 5) {
+    await entry.deleteOne();
+    return res.status(400).json({ error: 'Too many incorrect attempts. Please request a new code.' });
   }
 
-  if (Date.now() > cached.expiresAt) {
-    otpStore.delete(normalizedEmail);
-    return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
-  }
-
-  if (cached.otp !== otp.trim()) {
+  const expected = Buffer.from(entry.otpHash, 'hex');
+  const supplied = Buffer.from(hashOtp(email, otp), 'hex');
+  if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+    entry.attempts += 1;
+    await entry.save();
     return res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
   }
 
-  // OTP is valid, update password
-if (cached.role === 'admin') {
-  const passwordHash = await bcrypt.hash(
-    String(newPassword).trim(),
-    12
-  );
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const update = { $set: { passwordHash }, $inc: { tokenVersion: 1 } };
+  const updated =
+    role === 'admin'
+      ? await AdminModel.findOneAndUpdate({ email }, update)
+      : await CustomerModel.findOneAndUpdate({ email }, update);
 
-  const updatedAdmin = await AdminModel.findOneAndUpdate(
-    { email: normalizedEmail },
-    {
-      $set: { passwordHash },
-      $inc: { tokenVersion: 1 },
-    },
-    { returnDocument: 'after', runValidators: true }
-  );
-
-  if (!updatedAdmin) {
-    return res.status(404).json({
-      error: 'Admin account not found.',
-    });
-  }
-
-  otpStore.delete(normalizedEmail);
+  await entry.deleteOne();
+  if (!updated) return res.status(404).json({ error: 'Account not found.' });
 
   return res.json({
     success: true,
-    message: 'Admin password has been reset successfully!',
+    message:
+      role === 'admin'
+        ? 'Admin password has been reset successfully!'
+        : 'Your password has been reset successfully! You can now sign in.',
   });
-} else {
-
-    // Customer password reset in MongoDB
-    const passwordHash = await bcrypt.hash(
-      String(newPassword).trim(),
-      12
-    );
-
-    const updatedCustomer = await CustomerModel.findOneAndUpdate(
-      { email: normalizedEmail },
-      { $set: { passwordHash } },
-      { returnDocument: 'after', runValidators: true }
-    );
-
-    if (!updatedCustomer) {
-      return res.status(404).json({
-        error: 'Customer account not found.',
-      });
-    }
-
-    otpStore.delete(normalizedEmail);
-
-    return res.json({
-      success: true,
-      message: 'Your password has been reset successfully! You can now sign in.',
-    });
-  }
 });
 
-// Reset Store
+// ---------------------------------------------------------------------------
+// Factory reset of the catalog (products + categories)
+// ---------------------------------------------------------------------------
 
-// Reset Store - Restore default catalog data in MongoDB
 app.post('/api/reset', requireAdmin, async (_req, res) => {
   const session = await ProductModel.db.startSession();
-
   try {
     await session.withTransaction(async () => {
       await ProductModel.deleteMany({}, { session });
       await ProductModel.insertMany(INITIAL_PRODUCTS, { session });
-
       await CategoryModel.deleteMany({}, { session });
-      await CategoryModel.insertMany(CATEGORIES, { session });
+      await CategoryModel.insertMany(
+        CATEGORIES.map((category, index) => ({ ...category, sortOrder: index })),
+        { session }
+      );
     });
-
-    return res.json({
-      success: true,
-      message: 'Products and categories restored to factory defaults.',
-    });
-  } catch (error) {
-    console.error('Catalog factory reset failed:', error);
-
-    return res.status(500).json({
-      success: false,
-      error: 'Unable to reset catalog data. No changes were committed.',
-    });
+    return res.json({ success: true, message: 'Products and categories restored to factory defaults.' });
   } finally {
     await session.endSession();
   }
 });
 
+// ---------------------------------------------------------------------------
+// API fallbacks
+// ---------------------------------------------------------------------------
 
-// JSON API error middleware (handles oversized mobile uploads or malformed JSON cleanly)
-app.use('/api', (err: { status?: number; type?: string; message?: string }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-  if (!err) return next();
-  if (err.type === 'entity.too.large' || err.status === 413) {
-    return res.status(413).json({ error: 'Uploaded image or request payload is too large. Please use a smaller photo.' });
-  }
-  if (err.status === 400) {
-    return res.status(400).json({ error: 'Invalid request payload.' });
-  }
-  return res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
 });
 
-// Mount Vite or serve static
+app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) return next(err);
+  const error = err as { status?: number; type?: string; code?: number; name?: string; message?: string };
+
+  if (err instanceof HttpError || err instanceof ImageUploadError) {
+    return res.status(err.status).json({ error: err.message });
+  }
+  if (err instanceof OrderValidationError) {
+    return res.status(400).json({ error: err.message });
+  }
+  if (error?.type === 'entity.too.large' || error?.status === 413) {
+    return res.status(413).json({ error: 'Uploaded image or request is too large. Please use a smaller photo.' });
+  }
+  if (error?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid request data.' });
+  }
+  if (error?.name === 'ValidationError' || error?.name === 'CastError') {
+    return res.status(400).json({ error: 'Some of the submitted information is invalid. Please check and try again.' });
+  }
+  if (error?.code === 11000) {
+    return res.status(409).json({ error: 'This record already exists.' });
+  }
+
+  console.error('Unhandled API error:', err);
+  return res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
+});
+
+// ---------------------------------------------------------------------------
+// Front-end (Vite in development, built files in production)
+// ---------------------------------------------------------------------------
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
@@ -1507,21 +1438,24 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.join(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
+    // Express 5 syntax for "every other path" (SPA fallback).
+    app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });
   }
 
-  await connectDB();
-  await ensureAdminSetup();
+  await initDatabase();
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`> Natural Coco Fullstack Server running on http://localhost:${PORT}`);
+    console.log(`> Natura Coco server running on http://localhost:${PORT}`);
   });
 }
 
 if (!process.env.VERCEL) {
-  startServer();
+  startServer().catch((error) => {
+    console.error('Server failed to start:', error);
+    process.exit(1);
+  });
 }
 
 export default app;

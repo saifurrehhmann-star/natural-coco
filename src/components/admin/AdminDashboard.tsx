@@ -49,7 +49,8 @@ import type {
 } from '@/types';
 import { CITIES, PICKUP_LOCATIONS, BRAND } from '@/data';
 import { rs } from '@/utils/format';
-import { DEFAULT_PAYMENT_METHODS } from '@/paymentMethods';
+import { resolvePaymentMethods } from '@/pricing';
+import { resetCatalog } from '@/api';
 import { cn } from '@/utils/cn';
 import {
   CategoryIcon,
@@ -115,21 +116,21 @@ export function AdminDashboard({
   orders,
   customers = [],
   settings,
-  onSaveSettings,
-  onAddProduct,
-  onEditProduct,
-  onDeleteProduct,
-  onAddCategory,
-  onEditCategory,
-  onDeleteCategory,
-  onUpdateCategories,
-  onAddCustomer,
-  onEditCustomer,
-  onDeleteCustomer,
-  onUpdateBanners,
-  onUpdateOrderStatus,
-  onEditOrder,
-  onDeleteOrder,
+  onSaveSettings: saveSettingsRaw,
+  onAddProduct: addProductRaw,
+  onEditProduct: editProductRaw,
+  onDeleteProduct: deleteProductRaw,
+  onAddCategory: addCategoryRaw,
+  onEditCategory: editCategoryRaw,
+  onDeleteCategory: deleteCategoryRaw,
+  onUpdateCategories: updateCategoriesRaw,
+  onAddCustomer: addCustomerRaw,
+  onEditCustomer: editCustomerRaw,
+  onDeleteCustomer: deleteCustomerRaw,
+  onUpdateBanners: updateBannersRaw,
+  onUpdateOrderStatus: updateOrderStatusRaw,
+  onEditOrder: editOrderRaw,
+  onDeleteOrder: deleteOrderRaw,
   onRefresh,
   onLogout,
 }: Props) {
@@ -182,7 +183,7 @@ export function AdminDashboard({
   const [storeEmail, setStoreEmail] = useState(settings?.email || BRAND.email);
   const [storeAddress, setStoreAddress] = useState(settings?.address || PICKUP_LOCATIONS[0].address);
   const [freeShippingThreshold, setFreeShippingThreshold] = useState(String(settings?.freeShippingThreshold || '3000'));
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodSetting[]>(settings?.paymentMethods || DEFAULT_PAYMENT_METHODS);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodSetting[]>(resolvePaymentMethods(settings));
   const [logoInputUrl, setLogoInputUrl] = useState('');
   const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -212,7 +213,7 @@ export function AdminDashboard({
       if (settings.email) setStoreEmail(settings.email);
       if (settings.address) setStoreAddress(settings.address);
       if (settings.freeShippingThreshold) setFreeShippingThreshold(String(settings.freeShippingThreshold));
-      if (settings.paymentMethods) setPaymentMethods(settings.paymentMethods);
+      setPaymentMethods(resolvePaymentMethods(settings));
       if (settings.googleAnalyticsId !== undefined) setGoogleAnalyticsId(settings.googleAnalyticsId);
       if (settings.googleTagManagerId !== undefined) setGoogleTagManagerId(settings.googleTagManagerId);
       if (settings.googleSiteVerification !== undefined) setGoogleSiteVerification(settings.googleSiteVerification);
@@ -243,24 +244,65 @@ export function AdminDashboard({
     copy[index] = copy[targetIndex];
     copy[targetIndex] = temp;
     setLocalCategories(copy);
-    if (onUpdateCategories) {
+    try {
       await onUpdateCategories(copy);
+      showToast(`Category display order updated! "${temp.name}" moved ${direction}.`);
+    } catch {
+      setLocalCategories(categories);
     }
-    showToast(`Category display order updated! "${temp.name}" moved ${direction}.`);
   };
 
   const handleSaveCategoriesOrder = async () => {
-    if (!onUpdateCategories) return;
     setSavingCategories(true);
-    await onUpdateCategories(localCategories);
-    setSavingCategories(false);
-    showToast('All category positions saved & synced live to storefront!');
+    try {
+      await onUpdateCategories(localCategories);
+      showToast('All category positions saved & synced live to storefront!');
+    } catch {
+      /* error toast already shown */
+    } finally {
+      setSavingCategories(false);
+    }
   };
 
-  const showToast = (msg: string) => {
+  const toastTimer = useRef<number | undefined>(undefined);
+  const showToast = (msg: string, duration = 3500) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMessage(null), duration);
   };
+
+  /**
+   * Wraps a save/delete action: when the server rejects it, the admin sees the
+   * reason in the toast and the error is re-thrown so the caller does not show
+   * a success message or close its form.
+   */
+  function guard<A extends unknown[], R>(action: (...args: A) => Promise<R>) {
+    return async (...args: A): Promise<R> => {
+      try {
+        return await action(...args);
+      } catch (err) {
+        showToast(`⚠️ Not saved: ${(err as Error)?.message || 'Please try again.'}`, 6000);
+        throw err;
+      }
+    };
+  }
+
+  const onSaveSettings = saveSettingsRaw ? guard(saveSettingsRaw) : undefined;
+  const onAddProduct = guard(addProductRaw);
+  const onEditProduct = guard(editProductRaw);
+  const onDeleteProduct = guard(deleteProductRaw);
+  const onAddCategory = guard(addCategoryRaw);
+  const onEditCategory = guard(editCategoryRaw);
+  const onDeleteCategory = guard(deleteCategoryRaw);
+  const onUpdateCategories = guard(updateCategoriesRaw ?? (async (cats: Category[]) => cats));
+  const onAddCustomer = guard(addCustomerRaw);
+  const onEditCustomer = guard(editCustomerRaw);
+  const onDeleteCustomer = guard(deleteCustomerRaw);
+  const onUpdateBanners = guard(updateBannersRaw);
+  const onUpdateOrderStatus = guard(updateOrderStatusRaw);
+  const onEditOrder = guard(editOrderRaw);
+  const onDeleteOrder = guard(deleteOrderRaw);
+  const onResetCatalog = guard(resetCatalog);
 
   const handleAddNewSlide = () => {
     const newSlide: HeroSlide = {
@@ -302,9 +344,14 @@ export function AdminDashboard({
 
   const handleSaveSingleSlide = async (slideIndex: number) => {
     setSavingBanners(true);
-    await onUpdateBanners(localBanners);
-    setSavingBanners(false);
-    showToast(`Banner #${slideIndex + 1} saved and live on homepage!`);
+    try {
+      await onUpdateBanners(localBanners);
+      showToast(`Banner #${slideIndex + 1} saved and live on homepage!`);
+    } catch {
+      /* error toast already shown */
+    } finally {
+      setSavingBanners(false);
+    }
   };
 
   const handleSaveStoreSettings = async () => {
@@ -329,13 +376,10 @@ export function AdminDashboard({
     try {
       if (onSaveSettings) {
         await onSaveSettings(payload);
-      } else {
-        localStorage.setItem('natura_store_settings', JSON.stringify(payload));
+        showToast('Settings & tracking configuration saved successfully!');
       }
-      showToast('Settings & tracking configuration saved successfully!');
     } catch (err) {
       console.error('Failed to save settings:', err);
-      showToast('Error saving settings');
     } finally {
       setSavingSettings(false);
     }
@@ -497,7 +541,7 @@ export function AdminDashboard({
     });
   }, [customers, customerSearch, customerStatusFilter]);
 
-    const tabContext = { Activity, AdminAnalyticsSettings, AlertCircle, ArrowDown, ArrowUp, BRAND, BannerSlideEditor, CATEGORY_ICON_OPTIONS, CITIES, CategoryEditorModal, CategoryIcon, Check, CheckCircle2, CustomerEditorModal, CustomerOrdersModal, Edit2, ExternalLink, FolderTree, History, ImageIcon, LayoutDashboard, Lock, LogOut, Mail, MapPin, Menu, NaturaActionCard, NaturaMetricCard, OrderEditorModal, OrderReceiptModal, PICKUP_LOCATIONS, POPULAR_CATEGORY_EMOJIS, PRESET_IMAGES, Package, Phone, Plus, ProductEditorModal, Receipt, RefreshCw, Save, Search, Settings, ShoppingBag, SidebarItem, Sliders, Sparkles, Store, Trash2, Upload, UserCheck, UserPlus, UserX, Users, X, activeTab, banners, categories, categorySearch, cn, customHeadScript, customerSearch, customerStatusFilter, customers, deletingCategory, deletingCustomer, deletingOrder, deletingProduct, editingCategory, editingCustomer, editingOrder, editingProduct, filteredCategories, filteredCustomers, filteredProducts, freeShippingThreshold, getCategoryIconMeta, googleAnalyticsId, googleSiteVerification, googleTagManagerId, handleAddNewSlide, handleDeleteSlide, handleLogoFileUpload, handleMoveCategory, handleMoveSlide, handleSaveCategoriesOrder, handleSaveSingleSlide, handleSaveStoreSettings, handleTestTracking, isCreatingCategory, isCreatingCustomer, isCreatingProduct, isCustomImageIcon, isPresetIcon, localBanners, localCategories, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, mobileSidebarOpen, onAddCategory, onAddCustomer, onAddProduct, onClose, onDeleteCategory, onDeleteCustomer, onDeleteOrder, onDeleteProduct, onEditCategory, onEditCustomer, onEditOrder, onEditProduct, onLogout, onRefresh, onSaveSettings, onUpdateBanners, onUpdateCategories, onUpdateOrderStatus, open, orders, productCategoryFilter, productCityFilter, products, readAndOptimizeImage, rs, savingBanners, savingCategories, savingSettings, searchQuery, setActiveTab, setCategorySearch, setCustomHeadScript, setCustomerSearch, setCustomerStatusFilter, setDeletingCategory, setDeletingCustomer, setDeletingOrder, setDeletingProduct, setEditingCategory, setEditingCustomer, setEditingOrder, setEditingProduct, setFreeShippingThreshold, setGoogleAnalyticsId, setGoogleSiteVerification, setGoogleTagManagerId, setIsCreatingCategory, setIsCreatingCustomer, setIsCreatingProduct, setLocalBanners, setLocalCategories, setLogoInputUrl, setLogoUploadError, setMetaPixelId, setMobileSidebarOpen, setProductCategoryFilter, setProductCityFilter, setSavingBanners, setSavingCategories, setSavingSettings, setSearchQuery, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, setTestResult, setTestingTracking, setTiktokPixelId, setToastMessage, setTrackingEnabled, setViewingCustomerOrders, setViewingSlipOrder, settings, showToast, stats, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone, testResult, testingTracking, tiktokPixelId, toastMessage, trackingEnabled, unassignedProducts, useEffect, useMemo, useRef, useState, viewingCustomerOrders, viewingSlipOrder, paymentMethods, setPaymentMethods };
+    const tabContext = { Activity, AdminAnalyticsSettings, AlertCircle, ArrowDown, ArrowUp, BRAND, BannerSlideEditor, CATEGORY_ICON_OPTIONS, CITIES, CategoryEditorModal, CategoryIcon, Check, CheckCircle2, CustomerEditorModal, CustomerOrdersModal, Edit2, ExternalLink, FolderTree, History, ImageIcon, LayoutDashboard, Lock, LogOut, Mail, MapPin, Menu, NaturaActionCard, NaturaMetricCard, OrderEditorModal, OrderReceiptModal, PICKUP_LOCATIONS, POPULAR_CATEGORY_EMOJIS, PRESET_IMAGES, Package, Phone, Plus, ProductEditorModal, Receipt, RefreshCw, Save, onResetCatalog, Search, Settings, ShoppingBag, SidebarItem, Sliders, Sparkles, Store, Trash2, Upload, UserCheck, UserPlus, UserX, Users, X, activeTab, banners, categories, categorySearch, cn, customHeadScript, customerSearch, customerStatusFilter, customers, deletingCategory, deletingCustomer, deletingOrder, deletingProduct, editingCategory, editingCustomer, editingOrder, editingProduct, filteredCategories, filteredCustomers, filteredProducts, freeShippingThreshold, getCategoryIconMeta, googleAnalyticsId, googleSiteVerification, googleTagManagerId, handleAddNewSlide, handleDeleteSlide, handleLogoFileUpload, handleMoveCategory, handleMoveSlide, handleSaveCategoriesOrder, handleSaveSingleSlide, handleSaveStoreSettings, handleTestTracking, isCreatingCategory, isCreatingCustomer, isCreatingProduct, isCustomImageIcon, isPresetIcon, localBanners, localCategories, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, mobileSidebarOpen, onAddCategory, onAddCustomer, onAddProduct, onClose, onDeleteCategory, onDeleteCustomer, onDeleteOrder, onDeleteProduct, onEditCategory, onEditCustomer, onEditOrder, onEditProduct, onLogout, onRefresh, onSaveSettings, onUpdateBanners, onUpdateCategories, onUpdateOrderStatus, open, orders, productCategoryFilter, productCityFilter, products, readAndOptimizeImage, rs, savingBanners, savingCategories, savingSettings, searchQuery, setActiveTab, setCategorySearch, setCustomHeadScript, setCustomerSearch, setCustomerStatusFilter, setDeletingCategory, setDeletingCustomer, setDeletingOrder, setDeletingProduct, setEditingCategory, setEditingCustomer, setEditingOrder, setEditingProduct, setFreeShippingThreshold, setGoogleAnalyticsId, setGoogleSiteVerification, setGoogleTagManagerId, setIsCreatingCategory, setIsCreatingCustomer, setIsCreatingProduct, setLocalBanners, setLocalCategories, setLogoInputUrl, setLogoUploadError, setMetaPixelId, setMobileSidebarOpen, setProductCategoryFilter, setProductCityFilter, setSavingBanners, setSavingCategories, setSavingSettings, setSearchQuery, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, setTestResult, setTestingTracking, setTiktokPixelId, setToastMessage, setTrackingEnabled, setViewingCustomerOrders, setViewingSlipOrder, settings, showToast, stats, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone, testResult, testingTracking, tiktokPixelId, toastMessage, trackingEnabled, unassignedProducts, useEffect, useMemo, useRef, useState, viewingCustomerOrders, viewingSlipOrder, paymentMethods, setPaymentMethods };
   if (!open) return null;
 
   return (
@@ -708,8 +752,8 @@ export function AdminDashboard({
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
-              onClick={() => {
-                onRefresh();
+              onClick={async () => {
+                await onRefresh();
                 showToast('Synchronized with backend server');
               }}
               className="btn-ghost py-2 px-2.5 sm:px-3.5 text-xs font-semibold cursor-pointer"

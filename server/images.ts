@@ -1,63 +1,66 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { createHash } from 'node:crypto';
+import ImageModel from './models/Image';
 
-const extensions: Record<string, string> = {
+/** Image types accepted for upload, mapped to the file extension used in URLs. */
+export const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
-  'image/svg+xml': 'svg',
-  'image/bmp': 'bmp',
   'image/avif': 'avif',
-  'image/x-icon': 'ico',
+  'image/svg+xml': 'svg',
 };
 
-export function saveImageDataUrl(value: string, uploadDirectory: string): string {
-  if (!value.startsWith('data:image/')) return value;
-  const match = value.match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
-  if (!match) throw new Error('Unsupported or invalid image data.');
-  const mime = match[1].toLowerCase();
-  const bytes = Buffer.from(match[2], 'base64');
-  if (!bytes.length) throw new Error('The uploaded image is empty.');
-  if (bytes.length > 12 * 1024 * 1024) throw new RangeError('Image is too large. Maximum upload size is 12 MB.');
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
-  fs.mkdirSync(uploadDirectory, { recursive: true });
-  const digest = createHash('sha256').update(bytes).digest('hex');
-  const extension = extensions[mime] || mime.split('/')[1].replace(/[^a-z0-9]/g, '').slice(0, 10) || 'img';
-  const filename = `${digest}.${extension}`;
-  const output = path.join(uploadDirectory, filename);
-  if (!fs.existsSync(output)) {
-    try { fs.writeFileSync(output, bytes, { flag: 'wx' }); }
-    catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-    }
+export class ImageUploadError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
   }
-  return `/uploads/${filename}`;
 }
 
-export function migrateImageDataUrls(value: unknown, uploadDirectory: string): { value: unknown; changed: boolean } {
-  if (typeof value === 'string') {
-    if (!value.startsWith('data:image/')) return { value, changed: false };
-    return { value: saveImageDataUrl(value, uploadDirectory), changed: true };
+/**
+ * Stores a `data:image/...;base64,` value in MongoDB and returns its public URL
+ * (`/api/images/<sha256>.<ext>`). Any other string (an existing URL or path,
+ * or a preset icon name) is returned unchanged.
+ */
+export async function saveImageDataUrl(value: string): Promise<string> {
+  if (typeof value !== 'string' || !value.startsWith('data:')) return value;
+
+  const match = value.match(/^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) throw new ImageUploadError('Unsupported or invalid image data.');
+
+  const mime = match[1].toLowerCase();
+  const extension = IMAGE_TYPES[mime];
+  if (!extension) {
+    throw new ImageUploadError('Please upload a JPG, PNG, WebP, GIF, AVIF or SVG image.');
   }
-  if (Array.isArray(value)) {
-    let changed = false;
-    for (let i = 0; i < value.length; i++) {
-      const migrated = migrateImageDataUrls(value[i], uploadDirectory);
-      value[i] = migrated.value;
-      changed ||= migrated.changed;
-    }
-    return { value, changed };
+
+  const bytes = Buffer.from(match[2], 'base64');
+  if (!bytes.length) throw new ImageUploadError('The uploaded image is empty.');
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    throw new ImageUploadError('Image is too large. Maximum upload size is 8 MB.', 413);
   }
-  if (value && typeof value === 'object') {
-    let changed = false;
-    for (const key of Object.keys(value)) {
-      const migrated = migrateImageDataUrls((value as Record<string, unknown>)[key], uploadDirectory);
-      (value as Record<string, unknown>)[key] = migrated.value;
-      changed ||= migrated.changed;
-    }
-    return { value, changed };
-  }
-  return { value, changed: false };
+
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  await ImageModel.updateOne(
+    { _id: digest },
+    { $setOnInsert: { _id: digest, mime, size: bytes.length, data: bytes } },
+    { upsert: true }
+  );
+  return `/api/images/${digest}.${extension}`;
+}
+
+/** Converts every data-URL image field in a list of records. */
+export async function saveImageFields<T extends Record<string, unknown>>(
+  records: T[],
+  field: keyof T
+): Promise<T[]> {
+  return Promise.all(
+    records.map(async (record) =>
+      typeof record[field] === 'string'
+        ? { ...record, [field]: await saveImageDataUrl(record[field] as string) }
+        : record
+    )
+  );
 }

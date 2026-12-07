@@ -1,8 +1,9 @@
-﻿
 import mongoose, { Schema, model } from 'mongoose';
 import type { HeroSlide } from '../../src/types';
 
-const bannerSchema = new Schema<HeroSlide>(
+type BannerDocument = HeroSlide & { sortOrder?: number };
+
+const bannerSchema = new Schema<BannerDocument>(
   {
     id: { type: String, required: true, unique: true },
     eyebrow: { type: String, required: true },
@@ -20,12 +21,14 @@ const bannerSchema = new Schema<HeroSlide>(
       enum: ['palm', 'cream', 'coral'],
       required: true,
     },
+    // Slide position in the homepage slider.
+    sortOrder: { type: Number, default: 0 },
   },
   { timestamps: true, id: false }
 );
 
 const BannerModel =
-  mongoose.models.Banner || model<HeroSlide>('Banner', bannerSchema);
+  (mongoose.models.Banner as mongoose.Model<BannerDocument>) ||
+  model<BannerDocument>('Banner', bannerSchema);
 
 export default BannerModel;
-	

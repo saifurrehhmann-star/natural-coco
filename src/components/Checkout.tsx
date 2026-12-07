@@ -1,13 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, ArrowLeft, MapPin, Phone, Banknote, Check, Store, Truck, Zap, Landmark } from 'lucide-react';
-import type { CartItem, LocationState, OrderDetails, Customer, StoreSettings } from '@/types';
-import { DEFAULT_PAYMENT_METHODS } from '@/paymentMethods';
-import {
-  cartTotal,
-  activeCityName,
-  activePickup,
-  generateOrderRef,
-} from '@/state';
+import type { CartItem, LocationState, OrderRequest, Customer, StoreSettings } from '@/types';
+import { activeCityName, activePickup } from '@/state';
+import { cartItemLineTotal, cartTotal, computePricing, enabledPaymentMethods, isKarachiLocation } from '@/pricing';
 import { rs } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
@@ -19,15 +14,18 @@ interface Props {
   location: LocationState;
   customerUser?: Customer | null;
   settings?: StoreSettings;
-  onPlaceOrder: (order: OrderDetails) => void;
+  voucherCode?: string | null;
+  /** Sends the order to the server; rejects with a readable message when it fails. */
+  onPlaceOrder: (order: OrderRequest) => Promise<void>;
 }
 
-export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, onPlaceOrder }: Props) {
+export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, voucherCode, onPlaceOrder }: Props) {
   const [address, setAddress] = useState(customerUser?.address || '');
   const [name, setName] = useState(customerUser?.name || '');
   const [phone, setPhone] = useState(customerUser?.phone || location.phone || '');
   const [payment, setPayment] = useState('cod');
   const [error, setError] = useState<string | null>(null);
+  const [placing, setPlacing] = useState(false);
 
   // Auto-fill customer details whenever modal opens or customerUser changes
   useEffect(() => {
@@ -38,57 +36,82 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
     }
   }, [open, customerUser]);
 
-  const methods = settings?.paymentMethods || DEFAULT_PAYMENT_METHODS;
-  const enabledMethods = methods.filter(method => method.enabled);
+  // When a customer signs out, remove their details from the form
+  const previousCustomerId = useRef(customerUser?.id);
+  useEffect(() => {
+    if (previousCustomerId.current && !customerUser) {
+      setName('');
+      setAddress('');
+      setPhone(location.phone || '');
+    }
+    previousCustomerId.current = customerUser?.id;
+  }, [customerUser, location.phone]);
+
+  // Use the phone number given in the delivery-location popup when none is entered yet
+  useEffect(() => {
+    if (open && location.phone) setPhone((current) => current || location.phone);
+  }, [open, location.phone]);
+
+  const enabledMethods = useMemo(() => enabledPaymentMethods(settings), [settings]);
   const selectedMethod = enabledMethods.find(method => method.id === payment) || enabledMethods[0];
   useEffect(() => {
     if (enabledMethods.length && !enabledMethods.some(method => method.id === payment)) setPayment(enabledMethods[0].id);
-  }, [settings?.paymentMethods, payment]);
+  }, [enabledMethods, payment]);
+
+  useEffect(() => {
+    if (open) setError(null);
+  }, [open]);
 
   if (!open) return null;
 
   const subtotal = cartTotal(items);
   const isPickup = location.mode === 'pickup';
-  const isKarachi = location.mode === 'pickup' || location.coverage === 'karachi' || location.cityId === 'karachi';
-  const deliveryFee = isPickup ? 0 : selectedMethod?.deliveryFee ?? 0;
-  const feeCommunicated = !isPickup && selectedMethod?.deliveryFee === null;
-  const tax = Math.round(subtotal * 0.05);
-  const total = subtotal + deliveryFee + tax;
+  const isKarachi = isKarachiLocation(location);
+  // Same calculation the server uses when it saves the order.
+  const pricing = computePricing({
+    subtotal,
+    method: selectedMethod,
+    isPickup,
+    freeShippingThreshold: settings?.freeShippingThreshold,
+    voucherCode,
+  });
+  const { deliveryFee, tax, discount, total, freeShipping } = pricing;
+  const feeCommunicated = pricing.feePending;
 
-  const handlePlace = () => {
+  const handlePlace = async () => {
+    if (placing) return;
     if (!name.trim()) return setError('Please enter your name');
+    const phoneDigits = phone.replace(/\D/g, '');
     if (!phone.trim()) return setError('Please enter your phone number');
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) return setError('Please enter a valid phone number (e.g. 03XX XXX XXXX)');
     if (!isPickup && !address.trim()) return setError('Please enter your delivery address');
+    if (!selectedMethod) return setError('Please choose a payment method');
     setError(null);
-    const order: OrderDetails = {
-      ref: generateOrderRef(),
+    const order: OrderRequest = {
       mode: location.mode,
+      coverage: location.coverage,
       cityId: location.cityId,
       deliveryArea: location.deliveryArea || undefined,
-      pickup: activePickup(location),
+      pickupId: location.pickupId,
       address: isPickup ? activePickup(location)?.address ?? '' : [location.deliveryArea, address.trim()].filter(Boolean).join(', '),
       phone: phone.trim(),
-      customerName: name.trim() || customerUser?.name,
-      customerEmail: customerUser?.email || '',
-      customerId: customerUser?.id,
-      items,
-      itemsTotal: subtotal,
-      tax,
-      deliveryFee,
-      total,
-      paymentMethod: isKarachi
-        ? selectedMethod?.orderMethodKarachi || selectedMethod?.orderMethod || selectedMethod?.title || 'Payment method'
-        : selectedMethod?.orderMethodNationwide || selectedMethod?.orderMethod || selectedMethod?.title || 'Payment method',
-      paymentStatus: selectedMethod?.paymentStatus || 'Pending',
-      placedAt: new Date().toLocaleString('en-PK', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }),
-      eta: isPickup
-        ? activePickup(location)?.readyIn ?? '20–30 min'
-        : (isKarachi ? selectedMethod?.etaKarachi : selectedMethod?.etaNationwide) || '',
+      customerName: name.trim(),
+      items: items.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        variations: item.variations.map((v) => ({ groupId: v.groupId, optionId: v.optionId })),
+      })),
+      paymentMethodId: selectedMethod.id,
+      voucherCode: pricing.voucherCode,
     };
-    onPlaceOrder(order);
+    setPlacing(true);
+    try {
+      await onPlaceOrder(order);
+    } catch (err) {
+      setError((err as Error)?.message || 'Could not place your order. Please try again.');
+    } finally {
+      setPlacing(false);
+    }
   };
 
   return (
@@ -231,17 +254,20 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
                   {i.quantity}× {i.name}
                 </span>
                 <span className="font-semibold text-palm-900">
-                  {rs(i.basePrice * i.quantity)}
+                  {rs(cartItemLineTotal(i))}
                 </span>
               </div>
             ))}
             <div className="mt-2 border-t border-palm-100 pt-2">
               <SummaryLine label="Items" value={rs(subtotal)} />
+              {discount > 0 && (
+                <SummaryLine label={`Discount (${pricing.voucherCode})`} value={`- ${rs(discount)}`} />
+              )}
               <SummaryLine label="GST (5%)" value={rs(tax)} />
               <SummaryLine
                 label={isPickup ? 'Pickup' : 'Delivery Charges'}
                 value={
-                  isPickup
+                  isPickup || freeShipping
                     ? 'Free'
                     : feeCommunicated
                       ? 'Communicated with Confirmation'
@@ -272,7 +298,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               {error}
             </p>
           )}
-          <button type="button" onClick={handlePlace} disabled={!selectedMethod} className="btn-primary w-full py-4 disabled:opacity-50">
+          <button type="button" onClick={handlePlace} disabled={!selectedMethod || placing} className="btn-primary w-full py-4 disabled:opacity-50">
             <Check size={18} /> Place Order — {rs(total)}
           </button>
         </div>

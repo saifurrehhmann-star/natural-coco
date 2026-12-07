@@ -2,7 +2,7 @@ import type { AdminDashboardContext } from './AdminContext';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminCustomers({ context }: AdminPanelProps) {
-  const { Edit2, History, Lock, Mail, NaturaMetricCard, Phone, Search, Trash2, UserCheck, UserPlus, UserX, Users, cn, customerSearch, customerStatusFilter, customers, filteredCustomers, onEditCustomer, orders, rs, setCustomerSearch, setCustomerStatusFilter, setDeletingCustomer, setEditingCustomer, setIsCreatingCustomer, setViewingCustomerOrders, showToast, stats } = context;
+  const { Edit2, History, Mail, NaturaMetricCard, Phone, Search, Trash2, UserCheck, UserPlus, UserX, Users, cn, customerSearch, customerStatusFilter, customers, filteredCustomers, onEditCustomer, orders, rs, setCustomerSearch, setCustomerStatusFilter, setDeletingCustomer, setEditingCustomer, setIsCreatingCustomer, setViewingCustomerOrders, showToast, stats } = context;
   return (
             <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

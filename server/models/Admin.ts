@@ -1,7 +1,15 @@
-﻿
 import mongoose, { Schema, model } from 'mongoose';
 
-const adminSchema = new Schema(
+export interface AdminDocument {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+  tokenVersion: number;
+}
+
+const adminSchema = new Schema<AdminDocument>(
   {
     id: { type: String, required: true, unique: true },
     name: { type: String, required: true },
@@ -16,10 +24,11 @@ const adminSchema = new Schema(
     createdAt: { type: String, required: true },
     tokenVersion: { type: Number, default: 0 },
   },
-  { timestamps: true, id: false }
+  { timestamps: { createdAt: false, updatedAt: true }, id: false }
 );
 
 const AdminModel =
-  mongoose.models.Admin || model('Admin', adminSchema);
+  (mongoose.models.Admin as mongoose.Model<AdminDocument>) ||
+  model<AdminDocument>('Admin', adminSchema);
 
 export default AdminModel;

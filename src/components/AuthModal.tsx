@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   Leaf,
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { Customer } from '@/types';
-import { loginAdmin, loginCustomer, createCustomer, requestPasswordResetOtp, verifyOtpAndResetPassword } from '@/api';
+import { loginAdmin, loginCustomer, registerCustomer, requestPasswordResetOtp, verifyOtpAndResetPassword } from '@/api';
 import { CITIES } from '@/data';
 
 interface Props {
@@ -29,7 +29,7 @@ interface Props {
   onAdminLogin: (token: string) => void;
   onLogout: () => void;
   customerUser?: Customer | null;
-  onCustomerLogin?: (cust: Customer) => void;
+  onCustomerLogin?: (cust: Customer, token?: string) => void;
   onCustomerLogout?: () => void;
 }
 
@@ -81,6 +81,36 @@ export function AuthModal({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Every time the modal opens, start with empty fields: nothing typed earlier
+  // (or left over from a previous admin/customer session) is shown again.
+  useEffect(() => {
+    if (!open) return;
+    setActiveTab('customer');
+    setAdminUsername('');
+    setAdminPassword('');
+    setShowAdminPassword(false);
+    setCustomerMode('signin');
+    setSignInEmail('');
+    setSignInPassword('');
+    setShowSignInPassword(false);
+    setSignUpName('');
+    setSignUpEmail('');
+    setSignUpPhone('');
+    setSignUpPassword('');
+    setShowSignUpPassword(false);
+    setSignUpCity('Karachi');
+    setSignUpAddress('');
+    setForgotStep('none');
+    setForgotEmail('');
+    setEnteredOtp('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowNewPassword(false);
+    setLoading(false);
+    setError(null);
+    setSuccessMsg(null);
+  }, [open]);
+
   if (!open) return null;
 
   // Handle Admin Sign In
@@ -88,24 +118,10 @@ export function AuthModal({
     e.preventDefault();
     setError(null);
     setLoading(true);
-    const user = adminUsername.trim().toLowerCase();
-    const pass = adminPassword.trim();
-    const legacyCredentialsMatch =
-      ['admin', 'admin@naturacoco.pk', 'saif', 'saif.ur.rehhmann@gmail.com'].includes(user) &&
-      ['admin123', 'admin'].includes(pass);
     const result = await loginAdmin(adminUsername.trim(), adminPassword);
     setLoading(false);
-    const backendUnavailable = [
-      'Could not connect to admin sign-in',
-      'Backend database is not configured',
-      'Admin token signing secret is not configured',
-      'Persistent backend is temporarily unavailable',
-    ].some((message) => result.error?.startsWith(message));
     if (result.success && result.token) {
       onAdminLogin(result.token);
-      onClose();
-    } else if (legacyCredentialsMatch && backendUnavailable) {
-      onAdminLogin('legacy-offline-admin');
       onClose();
     } else {
       setError(result.error || 'Email or password is incorrect.');
@@ -122,7 +138,7 @@ export function AuthModal({
     setLoading(false);
 
     if (res.success && res.customer) {
-      if (onCustomerLogin) onCustomerLogin(res.customer);
+      if (onCustomerLogin) onCustomerLogin(res.customer, res.token);
       setSuccessMsg(`Welcome back, ${res.customer.name}!`);
       setTimeout(() => {
         onClose();
@@ -144,21 +160,24 @@ export function AuthModal({
       setLoading(false);
       return;
     }
+    if (signUpPassword.trim().length < 6) {
+      setError('Please choose a password of at least 6 characters.');
+      setLoading(false);
+      return;
+    }
 
     try {
-      const created = await createCustomer({
+      const { customer: created, token } = await registerCustomer({
         name: signUpName.trim(),
         email: signUpEmail.trim().toLowerCase(),
         phone: signUpPhone.trim(),
-        password: signUpPassword.trim() || '123456',
+        password: signUpPassword.trim(),
         city: signUpCity,
         address: signUpAddress.trim(),
-        registeredAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        status: 'active',
       });
 
       setLoading(false);
-      if (onCustomerLogin) onCustomerLogin(created);
+      if (onCustomerLogin) onCustomerLogin(created, token);
       setSignInEmail(created.email);
       setSignInPassword('');
       setSuccessMsg(`Account created successfully! Welcome, ${created.name}`);
@@ -195,8 +214,9 @@ export function AuthModal({
     e.preventDefault();
     setError(null);
 
-    if (newPassword.length < 4) {
-      setError('Password must be at least 4 characters long.');
+    const minLength = activeTab === 'admin' ? 14 : 6;
+    if (newPassword.trim().length < minLength) {
+      setError(`Password must be at least ${minLength} characters long.`);
       return;
     }
 
@@ -311,7 +331,7 @@ export function AuthModal({
 
               {/* Step 1: Request OTP */}
               {forgotStep === 'request_otp' && (
-                <form onSubmit={handleRequestOtp} className="space-y-4">
+                <form onSubmit={handleRequestOtp} autoComplete="off" className="space-y-4">
                   <p className="text-xs text-palm-600 leading-relaxed">
                     Enter your registered email address. We will generate and send a 6-digit OTP confirmation code to reset your password.
                   </p>
@@ -325,9 +345,10 @@ export function AuthModal({
                       <input
                         type="email"
                         required
+                        autoComplete="off"
                         value={forgotEmail}
                         onChange={(e) => setForgotEmail(e.target.value)}
-                        placeholder="you@email.com"
+                        placeholder="Enter your email address"
                         className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                       />
                     </div>
@@ -356,7 +377,7 @@ export function AuthModal({
 
               {/* Step 2: Enter OTP & New Password */}
               {forgotStep === 'verify_otp' && (
-                <form onSubmit={handleVerifyOtpAndReset} className="space-y-3.5">
+                <form onSubmit={handleVerifyOtpAndReset} autoComplete="off" className="space-y-3.5">
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                       Enter 6-Digit OTP Code *
@@ -367,6 +388,7 @@ export function AuthModal({
                         type="text"
                         required
                         maxLength={6}
+                        autoComplete="one-time-code"
                         value={enteredOtp}
                         onChange={(e) => setEnteredOtp(e.target.value)}
                         placeholder="Enter 6-digit code"
@@ -384,9 +406,10 @@ export function AuthModal({
                       <input
                         type={showNewPassword ? 'text' : 'password'}
                         required
+                        autoComplete="new-password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="At least 4 characters"
+                        placeholder={activeTab === 'admin' ? 'At least 14 characters' : 'At least 6 characters'}
                         className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                       />
                       <button
@@ -408,6 +431,7 @@ export function AuthModal({
                       <input
                         type={showNewPassword ? 'text' : 'password'}
                         required
+                        autoComplete="new-password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-type new password"
@@ -634,7 +658,7 @@ export function AuthModal({
 
                       {/* Customer Sign In Form: ONLY EMAIL AND PASSWORD */}
                       {customerMode === 'signin' && (
-                        <form onSubmit={handleCustomerSignIn} className="space-y-3.5">
+                        <form onSubmit={handleCustomerSignIn} autoComplete="off" className="space-y-3.5">
                           <div>
                             <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                               Email Address or Mobile *
@@ -644,9 +668,10 @@ export function AuthModal({
                               <input
                                 type="text"
                                 required
+                                autoComplete="off"
                                 value={signInEmail}
                                 onChange={(e) => setSignInEmail(e.target.value)}
-                                placeholder="you@email.com or 03001234567"
+                                placeholder="Enter your email or phone number"
                                 className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                               />
                             </div>
@@ -673,9 +698,10 @@ export function AuthModal({
                               <input
                                 type={showSignInPassword ? 'text' : 'password'}
                                 required
+                                autoComplete="new-password"
                                 value={signInPassword}
                                 onChange={(e) => setSignInPassword(e.target.value)}
-                                placeholder="Enter account password"
+                                placeholder="Enter your password"
                                 className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                               />
                               <button
@@ -701,7 +727,7 @@ export function AuthModal({
 
                       {/* Customer Create Account Form */}
                       {customerMode === 'signup' && (
-                        <form onSubmit={handleCustomerSignUp} className="space-y-3">
+                        <form onSubmit={handleCustomerSignUp} autoComplete="off" className="space-y-3">
                           <div>
                             <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                               Full Name *
@@ -711,9 +737,10 @@ export function AuthModal({
                               <input
                                 type="text"
                                 required
+                                autoComplete="off"
                                 value={signUpName}
                                 onChange={(e) => setSignUpName(e.target.value)}
-                                placeholder="Your full name"
+                                placeholder="Enter your full name"
                                 className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                               />
                             </div>
@@ -728,9 +755,10 @@ export function AuthModal({
                               <input
                                 type="email"
                                 required
+                                autoComplete="off"
                                 value={signUpEmail}
                                 onChange={(e) => setSignUpEmail(e.target.value)}
-                                placeholder="you@email.com"
+                                placeholder="Enter your email address"
                                 className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                               />
                             </div>
@@ -746,9 +774,10 @@ export function AuthModal({
                                 <input
                                   type="tel"
                                   required
+                                  autoComplete="off"
                                   value={signUpPhone}
                                   onChange={(e) => setSignUpPhone(e.target.value)}
-                                  placeholder="0300 1234567"
+                                  placeholder="Enter your phone number"
                                   className="checkout-input pl-10 text-base sm:text-xs py-2.5"
                                 />
                               </div>
@@ -781,9 +810,10 @@ export function AuthModal({
                             </label>
                             <input
                               type="text"
+                              autoComplete="off"
                               value={signUpAddress}
                               onChange={(e) => setSignUpAddress(e.target.value)}
-                              placeholder="House / Street / Area"
+                              placeholder="Enter your address (house, street, area)"
                               className="checkout-input text-base sm:text-xs py-2.5 sm:py-2"
                             />
                           </div>
@@ -797,9 +827,10 @@ export function AuthModal({
                               <input
                                 type={showSignUpPassword ? 'text' : 'password'}
                                 required
+                                autoComplete="new-password"
                                 value={signUpPassword}
                                 onChange={(e) => setSignUpPassword(e.target.value)}
-                                placeholder="Create a secure password"
+                                placeholder="Min. 6 characters"
                                 className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                               />
                               <button
@@ -829,7 +860,7 @@ export function AuthModal({
                   {/* TAB 2: ADMIN LOGIN                        */}
                   {/* ========================================= */}
                   {activeTab === 'admin' && (
-                    <form onSubmit={handleAdminSubmit} className="space-y-4">
+                    <form onSubmit={handleAdminSubmit} autoComplete="off" className="space-y-4">
                       <div>
                         <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                           Admin Email or Username *
@@ -839,8 +870,8 @@ export function AuthModal({
                           <input
                             type="text"
                             required
-                            autoComplete="username"
-                            placeholder="admin or admin@naturacoco.pk"
+                            autoComplete="off"
+                            placeholder="Enter admin email or username"
                             value={adminUsername}
                             onChange={(e) => setAdminUsername(e.target.value)}
                             className="checkout-input pl-10 text-base sm:text-xs py-2.5"
@@ -868,10 +899,11 @@ export function AuthModal({
                           <Lock size={16} className="absolute left-3.5 top-3.5 text-palm-400" />
                           <input
                             type={showAdminPassword ? 'text' : 'password'}
-                            autoComplete="current-password"
+                            autoComplete="new-password"
                             required
                             value={adminPassword}
                             onChange={(e) => setAdminPassword(e.target.value)}
+                            placeholder="Enter admin password"
                             className="checkout-input pl-10 pr-10 text-base sm:text-xs py-2.5"
                           />
                           <button

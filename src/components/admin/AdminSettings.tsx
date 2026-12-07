@@ -3,7 +3,7 @@ import type { PaymentMethodSetting } from '@/types';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminSettings({ context }: AdminPanelProps) {
-  const { Activity, AlertCircle, Check, ImageIcon, RefreshCw, Save, Store, Upload, freeShippingThreshold, googleAnalyticsId, handleLogoFileUpload, handleSaveStoreSettings, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, onRefresh, savingSettings, setActiveTab, setFreeShippingThreshold, setLogoInputUrl, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, showToast, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone } = context;
+  const { onResetCatalog, Activity, AlertCircle, Check, ImageIcon, RefreshCw, Save, Store, Upload, freeShippingThreshold, googleAnalyticsId, handleLogoFileUpload, handleSaveStoreSettings, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, onRefresh, savingSettings, setActiveTab, setFreeShippingThreshold, setLogoInputUrl, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, showToast, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone } = context;
   const paymentMethods = (context.paymentMethods || []) as PaymentMethodSetting[];
   const setPaymentMethods = context.setPaymentMethods as (methods: PaymentMethodSetting[]) => void;
   const updateMethod = (index: number, patch: Partial<PaymentMethodSetting>) => setPaymentMethods(paymentMethods.map((method, i) => i === index ? { ...method, ...patch } : method));
@@ -293,9 +293,14 @@ export function AdminSettings({ context }: AdminPanelProps) {
                 <button
                   type="button"
                   onClick={async () => {
-                    await fetch('/api/reset', { method: 'POST' });
-                    onRefresh();
-                    showToast('Store reset to factory default data');
+                    if (!window.confirm('Reset ALL products and categories to the factory defaults? Your current products and categories will be deleted.')) return;
+                    try {
+                      await onResetCatalog();
+                      await onRefresh();
+                      showToast('Store reset to factory default data');
+                    } catch {
+                      /* error toast already shown */
+                    }
                   }}
                   className="rounded-full border border-coral-200 bg-coral-50 px-5 py-2.5 text-xs font-bold text-coral-700 hover:bg-coral-100 transition active:scale-95 cursor-pointer"
                 >

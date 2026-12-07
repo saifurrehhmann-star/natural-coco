@@ -1,4 +1,3 @@
-﻿
 import mongoose, { Schema, model } from 'mongoose';
 import type { StoreSettings } from '../../src/types';
 
@@ -11,7 +10,7 @@ const settingsSchema = new Schema<StoreSettings>(
     email: { type: String, default: '' },
     about: { type: String, default: '' },
     address: { type: String, default: '' },
-    freeShippingThreshold: { type: Number, default: 3000 },
+    freeShippingThreshold: { type: Number, default: 3000, min: 0 },
     paymentMethods: { type: [Schema.Types.Mixed], default: [] },
     googleAnalyticsId: String,
     googleTagManagerId: String,
@@ -25,6 +24,7 @@ const settingsSchema = new Schema<StoreSettings>(
 );
 
 const SettingsModel =
-  mongoose.models.Settings || model<StoreSettings>('Settings', settingsSchema);
+  (mongoose.models.Settings as mongoose.Model<StoreSettings>) ||
+  model<StoreSettings>('Settings', settingsSchema);
 
 export default SettingsModel;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { HERO_SLIDES } from '@/data';
+import { INITIAL_HERO_SLIDES } from '@/seedData';
 import type { HeroSlide } from '@/types';
 import { cn } from '@/utils/cn';
 
@@ -32,7 +32,7 @@ export function Hero({ variant, slides: propSlides, onCta }: Props) {
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const gestureAxis = useRef<'x' | 'y' | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const slides = propSlides && propSlides.length > 0 ? propSlides : HERO_SLIDES;
+  const slides = propSlides && propSlides.length > 0 ? propSlides : INITIAL_HERO_SLIDES;
   const count = slides.length;
 
   const go = useCallback(

@@ -5,10 +5,17 @@ interface FooterProps {
   logo?: string;
   brandName?: string;
   brandAbout?: string;
+  /** Contact details from the admin's Website Settings. */
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
   hasFloatingBar?: boolean;
 }
 
-export function Footer({ logo, brandName, brandAbout, hasFloatingBar }: FooterProps = {}) {
+export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, hasFloatingBar }: FooterProps = {}) {
+  const contactPhone = phone || BRAND.phone;
+  const contactWhatsapp = whatsapp || phone || BRAND.whatsapp;
+  const contactEmail = email || BRAND.email;
   return (
     <footer
       id="contact"
@@ -72,18 +79,18 @@ export function Footer({ logo, brandName, brandAbout, hasFloatingBar }: FooterPr
             </h3>
             <ul className="mt-3 space-y-3 text-sm">
               <li>
-                <a href={`tel:${BRAND.phone}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
-                  <Phone size={16} className="text-cream-300 shrink-0" /> <span>{BRAND.phone}</span>
+                <a href={`tel:${contactPhone.replace(/[^0-9+]/g, '')}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
+                  <Phone size={16} className="text-cream-300 shrink-0" /> <span>{contactPhone}</span>
                 </a>
               </li>
               <li>
-                <a href={`https://wa.me/${BRAND.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
-                  <MessageCircle size={16} className="text-cream-300 shrink-0" /> <span>WhatsApp: {BRAND.whatsapp}</span>
+                <a href={`https://wa.me/${contactWhatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
+                  <MessageCircle size={16} className="text-cream-300 shrink-0" /> <span>WhatsApp: {contactWhatsapp}</span>
                 </a>
               </li>
               <li>
-                <a href={`mailto:${BRAND.email}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white break-all">
-                  <Mail size={16} className="text-cream-300 shrink-0" /> <span>{BRAND.email}</span>
+                <a href={`mailto:${contactEmail}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white break-all">
+                  <Mail size={16} className="text-cream-300 shrink-0" /> <span>{contactEmail}</span>
                 </a>
               </li>
               <li className="flex items-center gap-2 text-cream-200/80">
