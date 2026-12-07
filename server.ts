@@ -1210,7 +1210,7 @@ app.post('/api/auth/customer-login', async (req, res) => {
   const login = text(body.email, 200);
   const password = typeof body.password === 'string' ? body.password.trim() : '';
   if (!login || !password) {
-    return res.status(400).json({ error: 'Email/Mobile and password are required.' });
+    return res.status(400).json({ error: 'Please enter your email/mobile number and your password.' });
   }
 
   const digits = digitsOf(login);
@@ -1323,9 +1323,9 @@ app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
   const newPassword = typeof body.newPassword === 'string' ? body.newPassword.trim() : '';
   const role = body.role === 'admin' ? 'admin' : 'customer';
 
-  if (!email || !otp || !newPassword) {
-    return res.status(400).json({ error: 'Email, verification code and new password are required.' });
-  }
+  if (!isValidEmail(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
+  if (!/^\d{6}$/.test(otp)) return res.status(400).json({ error: 'Please enter the 6-digit code from your email.' });
+  if (!newPassword) return res.status(400).json({ error: 'Please enter a new password.' });
   const minLength = role === 'admin' ? MIN_ADMIN_PASSWORD : MIN_CUSTOMER_PASSWORD;
   if (newPassword.length < minLength) {
     return res.status(400).json({ error: `Password must be at least ${minLength} characters.` });
@@ -1333,7 +1333,7 @@ app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
 
   const entry = await PasswordResetModel.findOne({ email, role });
   if (!entry || entry.expiresAt.getTime() < Date.now()) {
-    return res.status(400).json({ error: 'No valid reset code found for this email. Please request a new code.' });
+    return res.status(400).json({ error: 'This code has expired or was not requested for this email. Please request a new code.' });
   }
   if (entry.attempts >= 5) {
     await entry.deleteOne();
@@ -1345,7 +1345,7 @@ app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
   if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
     entry.attempts += 1;
     await entry.save();
-    return res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
+    return res.status(400).json({ error: `The code you entered is not correct. You have ${Math.max(0, 5 - entry.attempts)} attempt(s) left.` });
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 12);
@@ -1356,7 +1356,7 @@ app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
       : await CustomerModel.findOneAndUpdate({ email }, update);
 
   await entry.deleteOne();
-  if (!updated) return res.status(404).json({ error: 'Account not found.' });
+  if (!updated) return res.status(404).json({ error: 'No account was found with this email address.' });
 
   return res.json({
     success: true,

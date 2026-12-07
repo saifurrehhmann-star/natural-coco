@@ -34,6 +34,14 @@ interface Props {
 }
 
 type AuthTab = 'customer' | 'admin';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const digitsOf = (value: string) => value.replace(/\D/g, '');
+const isValidEmail = (value: string) => EMAIL_PATTERN.test(value.trim());
+const isValidPhone = (value: string) => {
+  const digits = digitsOf(value);
+  return digits.length >= 10 && digits.length <= 15;
+};
 type ForgotStep = 'none' | 'request_otp' | 'verify_otp' | 'success';
 
 export function AuthModal({
@@ -117,8 +125,22 @@ export function AuthModal({
   const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
+    const login = adminUsername.trim();
+    if (!login) {
+      setError('Please enter your admin email address.');
+      return;
+    }
+    if (login.toLowerCase() !== 'admin' && !isValidEmail(login)) {
+      setError('Please enter a valid admin email address (for example: name@example.com).');
+      return;
+    }
+    if (!adminPassword) {
+      setError('Please enter your admin password.');
+      return;
+    }
     setLoading(true);
-    const result = await loginAdmin(adminUsername.trim(), adminPassword);
+    const result = await loginAdmin(login, adminPassword);
     setLoading(false);
     if (result.success && result.token) {
       onAdminLogin(result.token);
@@ -132,9 +154,27 @@ export function AuthModal({
   const handleCustomerSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
+    const identifier = signInEmail.trim();
+    if (!identifier) {
+      setError('Please enter your email address or mobile number.');
+      return;
+    }
+    if (identifier.includes('@') ? !isValidEmail(identifier) : !isValidPhone(identifier)) {
+      setError(
+        identifier.includes('@')
+          ? 'This email address does not look right. Please check it (for example: name@example.com).'
+          : 'Please enter a valid email address, or a mobile number such as 03001234567.'
+      );
+      return;
+    }
+    if (!signInPassword.trim()) {
+      setError('Please enter your password.');
+      return;
+    }
     setLoading(true);
 
-    const res = await loginCustomer(signInEmail.trim(), signInPassword.trim());
+    const res = await loginCustomer(identifier, signInPassword.trim());
     setLoading(false);
 
     if (res.success && res.customer) {
@@ -153,18 +193,37 @@ export function AuthModal({
   const handleCustomerSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
+    setSuccessMsg(null);
 
-    if (!signUpEmail.includes('@')) {
-      setError('Please provide a valid email address.');
-      setLoading(false);
+    if (signUpName.trim().length < 2) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (!signUpEmail.trim()) {
+      setError('Please enter your email address.');
+      return;
+    }
+    if (!isValidEmail(signUpEmail)) {
+      setError('This email address does not look right. Please check it (for example: name@example.com).');
+      return;
+    }
+    if (!signUpPhone.trim()) {
+      setError('Please enter your mobile number.');
+      return;
+    }
+    if (!isValidPhone(signUpPhone)) {
+      setError('Please enter a valid mobile number, for example 03001234567.');
+      return;
+    }
+    if (!signUpPassword.trim()) {
+      setError('Please create a password.');
       return;
     }
     if (signUpPassword.trim().length < 6) {
-      setError('Please choose a password of at least 6 characters.');
-      setLoading(false);
+      setError('Your password is too short. Please use at least 6 characters.');
       return;
     }
+    setLoading(true);
 
     try {
       const { customer: created, token } = await registerCustomer({
@@ -195,6 +254,15 @@ export function AuthModal({
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
+    if (!forgotEmail.trim()) {
+      setError('Please enter the email address of your account.');
+      return;
+    }
+    if (!isValidEmail(forgotEmail)) {
+      setError('This email address does not look right. Please check it (for example: name@example.com).');
+      return;
+    }
     setLoading(true);
 
     const targetRole = activeTab === 'admin' ? 'admin' : 'customer';
@@ -213,15 +281,31 @@ export function AuthModal({
   const handleVerifyOtpAndReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
 
-    const minLength = activeTab === 'admin' ? 14 : 6;
-    if (newPassword.trim().length < minLength) {
-      setError(`Password must be at least ${minLength} characters long.`);
+    if (!enteredOtp.trim()) {
+      setError('Please enter the 6-digit code we sent to your email.');
       return;
     }
-
+    if (!/^\d{6}$/.test(enteredOtp.trim())) {
+      setError('The verification code must be exactly 6 digits (numbers only).');
+      return;
+    }
+    const minLength = activeTab === 'admin' ? 14 : 6;
+    if (!newPassword.trim()) {
+      setError('Please enter a new password.');
+      return;
+    }
+    if (newPassword.trim().length < minLength) {
+      setError(`Your new password is too short. Please use at least ${minLength} characters.`);
+      return;
+    }
+    if (!confirmPassword) {
+      setError('Please type your new password again to confirm it.');
+      return;
+    }
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match. Please verify.');
+      setError('The two passwords do not match. Please type the same password in both fields.');
       return;
     }
 
@@ -331,7 +415,7 @@ export function AuthModal({
 
               {/* Step 1: Request OTP */}
               {forgotStep === 'request_otp' && (
-                <form onSubmit={handleRequestOtp} autoComplete="off" className="space-y-4">
+                <form onSubmit={handleRequestOtp} autoComplete="off" noValidate className="space-y-4">
                   <p className="text-xs text-palm-600 leading-relaxed">
                     Enter your registered email address. We will generate and send a 6-digit OTP confirmation code to reset your password.
                   </p>
@@ -377,7 +461,7 @@ export function AuthModal({
 
               {/* Step 2: Enter OTP & New Password */}
               {forgotStep === 'verify_otp' && (
-                <form onSubmit={handleVerifyOtpAndReset} autoComplete="off" className="space-y-3.5">
+                <form onSubmit={handleVerifyOtpAndReset} autoComplete="off" noValidate className="space-y-3.5">
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                       Enter 6-Digit OTP Code *
@@ -390,7 +474,8 @@ export function AuthModal({
                         maxLength={6}
                         autoComplete="one-time-code"
                         value={enteredOtp}
-                        onChange={(e) => setEnteredOtp(e.target.value)}
+                        inputMode="numeric"
+                        onChange={(e) => setEnteredOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="Enter 6-digit code"
                         className="checkout-input pl-10 text-base sm:text-xs py-2.5 font-mono font-bold tracking-widest text-center"
                       />
@@ -658,7 +743,7 @@ export function AuthModal({
 
                       {/* Customer Sign In Form: ONLY EMAIL AND PASSWORD */}
                       {customerMode === 'signin' && (
-                        <form onSubmit={handleCustomerSignIn} autoComplete="off" className="space-y-3.5">
+                        <form onSubmit={handleCustomerSignIn} autoComplete="off" noValidate className="space-y-3.5">
                           <div>
                             <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                               Email Address or Mobile *
@@ -685,7 +770,7 @@ export function AuthModal({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setForgotEmail(signInEmail);
+                                  setForgotEmail(signInEmail.includes('@') ? signInEmail.trim() : '');
                                   setForgotStep('request_otp');
                                 }}
                                 className="text-[11px] font-bold text-coral-600 hover:text-coral-700 cursor-pointer"
@@ -727,7 +812,7 @@ export function AuthModal({
 
                       {/* Customer Create Account Form */}
                       {customerMode === 'signup' && (
-                        <form onSubmit={handleCustomerSignUp} autoComplete="off" className="space-y-3">
+                        <form onSubmit={handleCustomerSignUp} autoComplete="off" noValidate className="space-y-3">
                           <div>
                             <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                               Full Name *
@@ -860,7 +945,7 @@ export function AuthModal({
                   {/* TAB 2: ADMIN LOGIN                        */}
                   {/* ========================================= */}
                   {activeTab === 'admin' && (
-                    <form onSubmit={handleAdminSubmit} autoComplete="off" className="space-y-4">
+                    <form onSubmit={handleAdminSubmit} autoComplete="off" noValidate className="space-y-4">
                       <div>
                         <label className="text-xs font-bold uppercase tracking-wider text-palm-700 block mb-1">
                           Admin Email or Username *
@@ -887,7 +972,7 @@ export function AuthModal({
                           <button
                             type="button"
                             onClick={() => {
-                              setForgotEmail(adminUsername.includes('@') ? adminUsername : 'admin@naturacoco.pk');
+                              setForgotEmail(adminUsername.includes('@') ? adminUsername.trim() : '');
                               setForgotStep('request_otp');
                             }}
                             className="text-[11px] font-bold text-coral-600 hover:text-coral-700 cursor-pointer"

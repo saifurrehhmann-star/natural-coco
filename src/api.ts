@@ -91,6 +91,23 @@ export class ApiError extends Error {
 
 type AuthMode = 'admin' | 'customer' | 'none';
 
+/** A plain-language message for when the server gives no reason of its own. */
+function friendlyError(status: number, auth: AuthMode): string {
+  if (status === 401) {
+    if (auth === 'admin') return 'Your admin session has expired. Please sign in again.';
+    if (auth === 'customer') return 'Your session has expired. Please sign in again.';
+    return 'The details you entered are not correct. Please check and try again.';
+  }
+  if (status === 400 || status === 422) return 'Some details are missing or not valid. Please check the form and try again.';
+  if (status === 403) return 'You do not have permission to do this.';
+  if (status === 404) return 'This service is not available right now. Please try again in a few minutes.';
+  if (status === 409) return 'This record already exists. Please use different details.';
+  if (status === 413) return 'The file is too large. Please choose a smaller picture.';
+  if (status === 429) return 'Too many attempts. Please wait a few minutes and try again.';
+  if (status >= 500) return 'Something went wrong on our side. Please try again in a moment.';
+  return 'Something went wrong. Please try again.';
+}
+
 async function request<T>(path: string, init: RequestInit & { auth?: AuthMode } = {}): Promise<T> {
   const { auth = 'admin', ...options } = init;
   const headers = new Headers(options.headers);
@@ -110,7 +127,7 @@ async function request<T>(path: string, init: RequestInit & { auth?: AuthMode } 
   if (!response.ok) {
     const message =
       (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' && data.error) ||
-      (response.status === 401 ? 'Your admin session has expired. Please sign in again.' : `Request failed (${response.status}).`);
+      friendlyError(response.status, auth);
     throw new ApiError(message, response.status);
   }
   return data as T;
