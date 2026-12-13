@@ -41,9 +41,9 @@ export function CategorySection({ category, products, onOpenProduct, onQuickAdd,
       </div>
 
       {/* horizontal scroll on mobile, grid on desktop */}
-      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-3 overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y pb-2 no-scrollbar snap-x sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4 sm:snap-none sm:pb-0">
+      <div className="-mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 flex gap-3 overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y pb-2 no-scrollbar snap-x sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4 sm:snap-none sm:pb-0">
         {products.map((p, i) => (
-          <div key={p.id} className="snap-start">
+          <div key={p.id} className="snap-start flex">
             <ProductCard
               product={p}
               onOpen={onOpenProduct}

@@ -22,10 +22,10 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
       className={`bg-palm-900 text-cream-100 ${hasFloatingBar ? 'pb-20 sm:pb-0' : ''}`}
     >
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className="grid grid-cols-1 gap-8 sm:gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-8 text-center sm:gap-10 sm:grid-cols-2 sm:text-left lg:grid-cols-4">
           {/* brand */}
           <div className="lg:col-span-1">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-center gap-2.5 sm:justify-start">
               <img
                 src={logo || BRAND.logo || '/logo.png'}
                 alt="Natura Coco Logo"
@@ -36,7 +36,7 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
               </span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-cream-200/90 font-medium">{brandAbout || BRAND.about}</p>
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex justify-center gap-2 sm:justify-start">
               {[
                 { Icon: Facebook, label: 'Facebook' },
                 { Icon: Instagram, label: 'Instagram' },
@@ -59,7 +59,7 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
             <h3 className="text-sm font-bold uppercase tracking-wider text-cream-300">
               Quick Links
             </h3>
-            <ul className="mt-3 space-y-2.5 text-sm">
+            <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-sm sm:block sm:space-y-2.5">
               {NAV_LINKS.map((l) => (
                 <li key={l.href}>
                   <a href={l.href} className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">
@@ -79,21 +79,21 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
             </h3>
             <ul className="mt-3 space-y-3 text-sm">
               <li>
-                <a href={`tel:${contactPhone.replace(/[^0-9+]/g, '')}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
+                <a href={`tel:${contactPhone.replace(/[^0-9+]/g, '')}`} className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
                   <Phone size={16} className="text-cream-300 shrink-0" /> <span>{contactPhone}</span>
                 </a>
               </li>
               <li>
-                <a href={`https://wa.me/${contactWhatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-cream-200/80 transition hover:text-white">
+                <a href={`https://wa.me/${contactWhatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
                   <MessageCircle size={16} className="text-cream-300 shrink-0" /> <span>WhatsApp: {contactWhatsapp}</span>
                 </a>
               </li>
               <li>
-                <a href={`mailto:${contactEmail}`} className="flex items-center gap-2 text-cream-200/80 transition hover:text-white break-all">
+                <a href={`mailto:${contactEmail}`} className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white break-all sm:justify-start">
                   <Mail size={16} className="text-cream-300 shrink-0" /> <span>{contactEmail}</span>
                 </a>
               </li>
-              <li className="flex items-center gap-2 text-cream-200/80">
+              <li className="flex items-center justify-center gap-2 text-cream-200/80 sm:justify-start">
                 <MapPin size={16} className="text-cream-300 shrink-0" /> <span>Karachi, Pakistan</span>
               </li>
             </ul>
@@ -104,7 +104,7 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
             <h3 className="text-sm font-bold uppercase tracking-wider text-cream-300">
               We Deliver To
             </h3>
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5 sm:justify-start">
               {DELIVERY_CITIES.map((c) => (
                 <span
                   key={c.id}

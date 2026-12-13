@@ -28,7 +28,7 @@ export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: P
       className={
         fullWidth
           ? 'group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lift'
-          : 'reveal group relative flex w-[46vw] min-w-[148px] max-w-[14.5rem] shrink-0 cursor-pointer flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lift sm:w-full sm:min-w-0 sm:max-w-none'
+          : 'reveal group relative flex w-[44vw] min-w-[148px] max-w-[14.5rem] shrink-0 cursor-pointer flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lift sm:w-full sm:min-w-0 sm:max-w-none'
       }
       style={{ transitionDelay: `${(index % 4) * 60}ms` }}
       onClick={() => onOpen(product)}
@@ -40,7 +40,7 @@ export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: P
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
         />
-        <div className="absolute left-2 top-2 flex flex-col gap-1">
+        <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
           {coverageTag && (
             <span className="chip bg-palm-700/90 px-2.5 py-0.5 text-[10px] uppercase tracking-wide text-cream-50 backdrop-blur">
               {coverageTag}
