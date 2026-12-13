@@ -22,7 +22,6 @@ import {
   cartTotal,
   computePricing,
   enabledPaymentMethods,
-  isKarachiLocation,
   isProductVisibleInLocation,
   resolvePaymentMethods,
 } from './src/pricing.ts';
@@ -535,6 +534,10 @@ function sanitizePaymentMethods(value: unknown): PaymentMethodSetting[] {
       details: Array.isArray(method.details)
         ? method.details.map((d) => text(d, 300)).filter(Boolean).slice(0, 20)
         : [],
+      extraTitle: text(method.extraTitle, 120) || undefined,
+      extraDetails: Array.isArray(method.extraDetails)
+        ? method.extraDetails.map((d) => text(d, 300)).filter(Boolean).slice(0, 20)
+        : undefined,
       deliveryFee: fee === null ? null : Math.max(0, Number(fee) || 0),
       paymentStatus: text(method.paymentStatus, 120) || 'Pending',
       orderMethod: text(method.orderMethod, 200) || undefined,
@@ -779,7 +782,7 @@ app.post('/api/products', requireAdmin, async (req, res) => {
   const saved = await ProductModel.create({
     benefits: [],
     faqs: [],
-    cityVisibility: 'nationwide',
+    cityVisibility: 'karachi_only',
     inStock: true,
     description: '',
     categoryId: 'no-category',
@@ -850,7 +853,8 @@ app.put('/api/banners', requireAdmin, async (req, res) => {
   for (const [index, raw] of (req.body as Body[]).entries()) {
     const id = text(raw?.id, 80) || `h-${Date.now()}-${index}`;
     const slide = await sanitizeBanner(raw);
-    for (const field of ['eyebrow', 'title', 'subtitle', 'price', 'cta', 'image'] as const) {
+    // The price tag is optional (Natura Coco banners may show no price).
+    for (const field of ['eyebrow', 'title', 'subtitle', 'cta', 'image'] as const) {
       if (!slide[field]) {
         return res.status(400).json({ error: `Banner #${index + 1}: please fill in the ${field} field.` });
       }
@@ -939,14 +943,9 @@ app.post('/api/orders', async (req, res) => {
   const body = bodyOf(req) as Partial<OrderRequest> & Body;
   const mode = body.mode === 'pickup' ? 'pickup' : 'delivery';
   const pickup = mode === 'pickup' ? PICKUP_LOCATIONS.find((p) => p.id === body.pickupId) ?? PICKUP_LOCATIONS[0] : null;
-  const requestedCity = CITIES.some((city) => city.id === body.cityId) ? (body.cityId as CityId) : null;
-  const coverage =
-    body.coverage === 'karachi' || body.coverage === 'nationwide'
-      ? body.coverage
-      : requestedCity === 'karachi'
-        ? 'karachi'
-        : 'nationwide';
-  const cityId: CityId | null = mode === 'pickup' ? null : coverage === 'karachi' ? 'karachi' : requestedCity;
+  // Natura Coco delivers in Karachi only, so every delivery order is a Karachi order.
+  const coverage = 'karachi' as const;
+  const cityId: CityId | null = mode === 'pickup' ? null : 'karachi';
   const location = { mode, coverage, cityId } as const;
 
   const customerName = text(body.customerName, 100);
@@ -958,6 +957,7 @@ app.post('/api/orders', async (req, res) => {
   if (!customerName) throw new OrderValidationError('Please enter your name.');
   if (!isValidPhone(phone)) throw new OrderValidationError('Please enter a valid phone number (e.g. 03XX XXX XXXX).');
   if (mode === 'delivery' && address.length < 5) throw new OrderValidationError('Please enter your complete delivery address.');
+  if (mode === 'delivery' && !deliveryArea) throw new OrderValidationError('Please select your Karachi delivery area.');
 
   const requestedItems = Array.isArray(body.items) ? body.items : [];
   const productIds = requestedItems.map((item) => String(item?.productId));
@@ -976,7 +976,6 @@ app.post('/api/orders', async (req, res) => {
   if (!method) throw new OrderValidationError('Please choose an available payment method.');
 
   const isPickup = mode === 'pickup';
-  const isKarachi = isKarachiLocation(location);
   const pricing = computePricing({
     subtotal: cartTotal(items),
     method,
@@ -1005,7 +1004,7 @@ app.post('/api/orders', async (req, res) => {
     deliveryFee: pricing.deliveryFee,
     total: pricing.total,
     paymentMethod:
-      (isKarachi ? method.orderMethodKarachi : method.orderMethodNationwide) ||
+      method.orderMethodKarachi ||
       method.orderMethod ||
       method.title ||
       'Payment method',
@@ -1013,7 +1012,7 @@ app.post('/api/orders', async (req, res) => {
     paymentStatus: method.paymentStatus || 'Pending',
     notes: notes || undefined,
     placedAt: karachiDateTime(),
-    eta: isPickup ? pickup?.readyIn || '20–30 min' : (isKarachi ? method.etaKarachi : method.etaNationwide) || 'To be confirmed',
+    eta: isPickup ? pickup?.readyIn || '20–30 min' : method.etaKarachi || 'To be confirmed',
     stage: 'placed',
   });
 

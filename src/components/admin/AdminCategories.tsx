@@ -157,12 +157,10 @@ export function AdminCategories({ context }: AdminPanelProps) {
                               <span
                                 className={cn(
                                   'chip text-[10px] font-bold py-0.5 px-2',
-                                  c.nationwide
-                                    ? 'bg-coral-50 text-coral-600 border border-coral-200'
-                                    : 'bg-palm-50 text-palm-700 border border-palm-200'
+                                  'bg-palm-50 text-palm-700 border border-palm-200'
                                 )}
                               >
-                                {c.nationwide ? 'Nationwide' : 'Karachi Only'}
+                                Karachi
                               </span>
                             </div>
                             <div className="flex items-center gap-2 mt-1">

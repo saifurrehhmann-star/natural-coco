@@ -79,9 +79,7 @@ export function ProductModal({ product, onClose, onAdd }: Props) {
   };
 
   const cityLabel =
-    product.cityVisibility === 'nationwide'
-      ? 'Delivered Nationwide'
-      : product.cityVisibility === 'karachi_only'
+    product.cityVisibility === 'nationwide' || product.cityVisibility === 'karachi_only'
       ? 'Karachi Express Only'
       : 'Select Cities';
 

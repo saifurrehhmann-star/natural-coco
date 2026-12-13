@@ -2,7 +2,7 @@ import type { AdminDashboardContext } from './AdminContext';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminProducts({ context }: AdminPanelProps) {
-  const { Edit2, Plus, Search, Trash2, categories, cn, filteredProducts, onEditProduct, productCategoryFilter, productCityFilter, products, rs, searchQuery, setDeletingProduct, setEditingProduct, setIsCreatingProduct, setProductCategoryFilter, setProductCityFilter, setSearchQuery, showToast, unassignedProducts } = context;
+  const { Edit2, Plus, Search, Trash2, categories, cn, filteredProducts, onEditProduct, productCategoryFilter, products, rs, searchQuery, setDeletingProduct, setEditingProduct, setIsCreatingProduct, setProductCategoryFilter, setSearchQuery, showToast, unassignedProducts } = context;
   return (
             <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fadeIn">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -52,47 +52,11 @@ export function AdminProducts({ context }: AdminPanelProps) {
                       ⚠️ No Category ({unassignedProducts.length})
                     </button>
                   )}
-                  <span className="text-xs font-bold text-palm-600 mr-1">City Filter:</span>
-                  <button
-                    onClick={() => setProductCityFilter('all')}
-                    className={cn(
-                      'chip transition cursor-pointer',
-                      productCityFilter === 'all'
-                        ? 'bg-palm-800 text-cream-50'
-                        : 'bg-palm-50 text-palm-700 hover:bg-palm-100'
-                    )}
-                  >
-                    All ({products.length})
-                  </button>
-                  <button
-                    onClick={() => setProductCityFilter('nationwide')}
-                    className={cn(
-                      'chip transition cursor-pointer',
-                      productCityFilter === 'nationwide'
-                        ? 'bg-coral-500 text-white'
-                        : 'bg-palm-50 text-palm-700 hover:bg-palm-100'
-                    )}
-                  >
-                    Nationwide
-                  </button>
-                  <button
-                    onClick={() => setProductCityFilter('karachi_only')}
-                    className={cn(
-                      'chip transition cursor-pointer',
-                      productCityFilter === 'karachi_only'
-                        ? 'bg-palm-600 text-white'
-                        : 'bg-palm-50 text-palm-700 hover:bg-palm-100'
-                    )}
-                  >
-                    Karachi Only
-                  </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredProducts.map((p) => {
-                  const isNationwide = p.cityVisibility === 'nationwide';
-                  const isKarachi = p.cityVisibility === 'karachi_only';
                   const isUnassigned =
                     !p.categoryId ||
                     p.categoryId === 'no-category' ||
@@ -118,14 +82,10 @@ export function AdminProducts({ context }: AdminPanelProps) {
                             <span
                               className={cn(
                                 'chip text-[10px] uppercase font-bold tracking-wider backdrop-blur shadow-soft',
-                                isNationwide
-                                  ? 'bg-coral-500 text-white'
-                                  : isKarachi
-                                  ? 'bg-palm-700/90 text-cream-50'
-                                  : 'bg-blue-600 text-white'
+                                'bg-palm-700/90 text-cream-50'
                               )}
                             >
-                              {isNationwide ? 'Nationwide' : isKarachi ? 'Karachi Only' : 'Custom'}
+                              Karachi
                             </span>
                           </div>
                           <span className="absolute bottom-2 right-2 rounded-xl bg-black/70 px-2.5 py-1 text-xs font-extrabold text-white backdrop-blur">

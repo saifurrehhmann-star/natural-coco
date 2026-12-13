@@ -20,7 +20,7 @@ import {
 import { cn } from '@/utils/cn';
 import type { Customer } from '@/types';
 import { loginAdmin, loginCustomer, registerCustomer, requestPasswordResetOtp, verifyOtpAndResetPassword } from '@/api';
-import { CITIES } from '@/data';
+import { DELIVERY_CITIES } from '@/data';
 
 interface Props {
   open: boolean;
@@ -357,7 +357,7 @@ export function AuthModal({
             Natura <span className="text-cream-300">Coco</span>
           </h2>
           <p className="mt-1 text-xs text-cream-200/90 font-medium">
-            Natural Coconut Delivery across Pakistan
+            Natural Coconut Delivery across Karachi
           </p>
         </div>
 
@@ -879,7 +879,7 @@ export function AuthModal({
                                   onChange={(e) => setSignUpCity(e.target.value)}
                                   className="checkout-input pl-9 text-base sm:text-xs py-2.5 font-bold cursor-pointer"
                                 >
-                                  {CITIES.map((c) => (
+                                  {DELIVERY_CITIES.map((c) => (
                                     <option key={c.id} value={c.name}>
                                       {c.name}
                                     </option>

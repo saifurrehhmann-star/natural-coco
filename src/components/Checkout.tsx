@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, ArrowLeft, MapPin, Phone, Banknote, Check, Store, Truck, Zap, Landmark } from 'lucide-react';
 import type { CartItem, LocationState, OrderRequest, Customer, StoreSettings } from '@/types';
 import { activeCityName, activePickup } from '@/state';
-import { cartItemLineTotal, cartTotal, computePricing, enabledPaymentMethods, isKarachiLocation } from '@/pricing';
+import { cartItemLineTotal, cartTotal, computePricing, enabledPaymentMethods } from '@/pricing';
 import { rs } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
@@ -66,7 +66,6 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
 
   const subtotal = cartTotal(items);
   const isPickup = location.mode === 'pickup';
-  const isKarachi = isKarachiLocation(location);
   // Same calculation the server uses when it saves the order.
   const pricing = computePricing({
     subtotal,
@@ -147,7 +146,7 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
             ) : (
               <span className="min-w-0">
                 Delivery to <span className="text-palm-900">{activeCityName(location)}</span>{location.deliveryArea && <span className="text-palm-900"> · {location.deliveryArea}</span>} ·{' '}
-                {(isKarachi ? selectedMethod?.etaKarachi : selectedMethod?.etaNationwide) || ''}
+                {selectedMethod?.etaKarachi || ''}
               </span>
             )}
           </div>
@@ -238,6 +237,8 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               badge={method.title || `Option ${index + 1}`}
               label={method.label}
               points={method.details}
+              extraTitle={method.extraTitle}
+              extraPoints={method.extraDetails}
             />)}
             {!enabledMethods.length && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">No payment methods are currently available. Please contact the store.</p>}
 
@@ -340,6 +341,8 @@ function PaymentOption({
   badge,
   label,
   points,
+  extraTitle,
+  extraPoints,
 }: {
   active: boolean;
   onClick: () => void;
@@ -347,6 +350,8 @@ function PaymentOption({
   badge: string;
   label: string;
   points: string[];
+  extraTitle?: string;
+  extraPoints?: string[];
 }) {
   return (
     <button
@@ -377,6 +382,16 @@ function PaymentOption({
             <li key={pt} className="leading-snug break-words">{pt}</li>
           ))}
         </ul>
+        {!!extraPoints?.length && (
+          <span className="mt-2 block border-t border-palm-200/80 pt-2">
+            {extraTitle && <span className="block text-xs font-extrabold text-palm-900">{extraTitle}</span>}
+            <ul className="mt-1 space-y-0.5 text-xs text-palm-600 list-disc pl-4">
+              {extraPoints.map((pt) => (
+                <li key={pt} className="leading-snug break-words">{pt}</li>
+              ))}
+            </ul>
+          </span>
+        )}
       </span>
       {active && (
         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-palm-600 text-white">

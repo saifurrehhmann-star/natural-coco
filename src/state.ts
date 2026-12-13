@@ -83,7 +83,6 @@ export function updateFavicon(logoUrl?: string) {
 const LOCATION_KEY = 'natura-location-v1';
 const CART_KEY = 'natura-cart-v1';
 const HERO_KEY = 'natura-hero-v1';
-const BANNER_DISMISS_KEY = 'natura-banner-v1';
 
 const defaultLocation: LocationState = {
   mode: 'delivery',
@@ -101,12 +100,12 @@ export function useLocationState() {
       const raw = window.localStorage.getItem(LOCATION_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as LocationState;
-        return {
-          ...defaultLocation,
-          ...parsed,
-          coverage: parsed.coverage ?? (parsed.mode === 'pickup' || parsed.cityId === 'karachi' ? 'karachi' : parsed.cityId ? 'nationwide' : null),
-          deliveryArea: parsed.deliveryArea ?? '',
-        };
+        // Delivery is Karachi only now: a location saved as "nationwide" (or another city)
+        // becomes Karachi with no area, so the customer is asked to pick their Karachi area.
+        const wasKarachi = parsed.coverage === 'karachi' || parsed.mode === 'pickup' || parsed.cityId === 'karachi';
+        if (wasKarachi) return { ...defaultLocation, ...parsed, coverage: 'karachi', deliveryArea: parsed.deliveryArea ?? '' };
+        if (!parsed.coverage && !parsed.cityId) return { ...defaultLocation, phone: parsed.phone ?? '' };
+        return { ...defaultLocation, phone: parsed.phone ?? '', coverage: 'karachi', cityId: 'karachi' };
       }
     } catch {
       /* ignore */
@@ -240,28 +239,6 @@ export function useHeroVariant() {
   }, [variant]);
 
   return { variant, setVariant };
-}
-
-export function useCityBannerDismiss() {
-  const [dismissed, setDismissed] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.localStorage.getItem(BANNER_DISMISS_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const dismiss = useCallback(() => {
-    setDismissed(true);
-    try {
-      window.localStorage.setItem(BANNER_DISMISS_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  return { dismissed, dismiss };
 }
 
 

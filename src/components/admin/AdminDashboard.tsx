@@ -68,7 +68,6 @@ import { AdminProducts } from './AdminProducts';
 import { AdminCategories } from './AdminCategories';
 import { AdminOrders } from './AdminOrders';
 import { AdminCustomers } from './AdminCustomers';
-import { AdminCities } from './AdminCities';
 import { AdminBanners } from './AdminBanners';
 import { AdminSettings } from './AdminSettings';
 import { AdminAnalytics } from './AdminAnalytics';
@@ -103,7 +102,7 @@ interface Props {
   onLogout?: () => void;
 }
 
-type SidebarTab = 'dashboard' | 'products' | 'categories' | 'orders' | 'customers' | 'cities' | 'banners' | 'analytics' | 'settings';
+type SidebarTab = 'dashboard' | 'products' | 'categories' | 'orders' | 'customers' | 'banners' | 'analytics' | 'settings';
 
 
 
@@ -138,7 +137,6 @@ export function AdminDashboard({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [categorySearch, setCategorySearch] = useState('');
-  const [productCityFilter, setProductCityFilter] = useState<'all' | 'nationwide' | 'karachi_only'>('all');
   const [productCategoryFilter, setProductCategoryFilter] = useState<'all' | 'no-category' | string>('all');
   
   // Customer state & modals
@@ -309,7 +307,7 @@ export function AdminDashboard({
       id: 'h-' + Date.now(),
       eyebrow: 'Fresh Special',
       title: 'Tender Coconut Water & Fresh Malai',
-      subtitle: 'Pure hydration, sweet refreshing electrolytes delivered cold across Pakistan.',
+      subtitle: 'Pure hydration, sweet refreshing electrolytes delivered cold across Karachi.',
       price: 'From Rs. 350',
       cta: 'Order Now',
       tone: 'palm',
@@ -432,8 +430,6 @@ export function AdminDashboard({
 
   // Stats calculation
   const stats = useMemo(() => {
-    const nationwideCount = products.filter((p) => p.cityVisibility === 'nationwide').length;
-    const karachiOnlyCount = products.filter((p) => p.cityVisibility === 'karachi_only').length;
     const inStockCount = products.filter((p) => p.inStock !== false).length;
     const totalRevenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
     const pendingOrders = orders.filter((o) => !o.stage || o.stage === 'placed' || o.stage === 'prep').length;
@@ -459,8 +455,6 @@ export function AdminDashboard({
     return {
       totalProducts: products.length,
       totalCategories: categories.length,
-      nationwideCount,
-      karachiOnlyCount,
       inStockCount,
       stockRate: products.length > 0 ? Math.round((inStockCount / products.length) * 100) : 100,
       totalOrders: orders.length,
@@ -493,13 +487,6 @@ export function AdminDashboard({
         (isUnassigned && 'no category uncategorized unassigned'.includes(searchQuery.toLowerCase())) ||
         (p.badge && p.badge.toLowerCase().includes(searchQuery.toLowerCase()));
 
-      const matchesCity =
-        productCityFilter === 'all'
-          ? true
-          : productCityFilter === 'nationwide'
-          ? p.cityVisibility === 'nationwide'
-          : p.cityVisibility === 'karachi_only';
-
       const matchesCategory =
         productCategoryFilter === 'all'
           ? true
@@ -507,9 +494,9 @@ export function AdminDashboard({
           ? isUnassigned
           : p.categoryId === productCategoryFilter;
 
-      return matchesSearch && matchesCity && matchesCategory;
+      return matchesSearch && matchesCategory;
     });
-  }, [products, searchQuery, productCityFilter, productCategoryFilter, categories]);
+  }, [products, searchQuery, productCategoryFilter, categories]);
 
   const filteredCategories = useMemo(() => {
     return localCategories.filter((c) =>
@@ -541,7 +528,7 @@ export function AdminDashboard({
     });
   }, [customers, customerSearch, customerStatusFilter]);
 
-    const tabContext = { Activity, AdminAnalyticsSettings, AlertCircle, ArrowDown, ArrowUp, BRAND, BannerSlideEditor, CATEGORY_ICON_OPTIONS, CITIES, CategoryEditorModal, CategoryIcon, Check, CheckCircle2, CustomerEditorModal, CustomerOrdersModal, Edit2, ExternalLink, FolderTree, History, ImageIcon, LayoutDashboard, Lock, LogOut, Mail, MapPin, Menu, NaturaActionCard, NaturaMetricCard, OrderEditorModal, OrderReceiptModal, PICKUP_LOCATIONS, POPULAR_CATEGORY_EMOJIS, PRESET_IMAGES, Package, Phone, Plus, ProductEditorModal, Receipt, RefreshCw, Save, onResetCatalog, Search, Settings, ShoppingBag, SidebarItem, Sliders, Sparkles, Store, Trash2, Upload, UserCheck, UserPlus, UserX, Users, X, activeTab, banners, categories, categorySearch, cn, customHeadScript, customerSearch, customerStatusFilter, customers, deletingCategory, deletingCustomer, deletingOrder, deletingProduct, editingCategory, editingCustomer, editingOrder, editingProduct, filteredCategories, filteredCustomers, filteredProducts, freeShippingThreshold, getCategoryIconMeta, googleAnalyticsId, googleSiteVerification, googleTagManagerId, handleAddNewSlide, handleDeleteSlide, handleLogoFileUpload, handleMoveCategory, handleMoveSlide, handleSaveCategoriesOrder, handleSaveSingleSlide, handleSaveStoreSettings, handleTestTracking, isCreatingCategory, isCreatingCustomer, isCreatingProduct, isCustomImageIcon, isPresetIcon, localBanners, localCategories, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, mobileSidebarOpen, onAddCategory, onAddCustomer, onAddProduct, onClose, onDeleteCategory, onDeleteCustomer, onDeleteOrder, onDeleteProduct, onEditCategory, onEditCustomer, onEditOrder, onEditProduct, onLogout, onRefresh, onSaveSettings, onUpdateBanners, onUpdateCategories, onUpdateOrderStatus, open, orders, productCategoryFilter, productCityFilter, products, readAndOptimizeImage, rs, savingBanners, savingCategories, savingSettings, searchQuery, setActiveTab, setCategorySearch, setCustomHeadScript, setCustomerSearch, setCustomerStatusFilter, setDeletingCategory, setDeletingCustomer, setDeletingOrder, setDeletingProduct, setEditingCategory, setEditingCustomer, setEditingOrder, setEditingProduct, setFreeShippingThreshold, setGoogleAnalyticsId, setGoogleSiteVerification, setGoogleTagManagerId, setIsCreatingCategory, setIsCreatingCustomer, setIsCreatingProduct, setLocalBanners, setLocalCategories, setLogoInputUrl, setLogoUploadError, setMetaPixelId, setMobileSidebarOpen, setProductCategoryFilter, setProductCityFilter, setSavingBanners, setSavingCategories, setSavingSettings, setSearchQuery, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, setTestResult, setTestingTracking, setTiktokPixelId, setToastMessage, setTrackingEnabled, setViewingCustomerOrders, setViewingSlipOrder, settings, showToast, stats, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone, testResult, testingTracking, tiktokPixelId, toastMessage, trackingEnabled, unassignedProducts, useEffect, useMemo, useRef, useState, viewingCustomerOrders, viewingSlipOrder, paymentMethods, setPaymentMethods };
+    const tabContext = { Activity, AdminAnalyticsSettings, AlertCircle, ArrowDown, ArrowUp, BRAND, BannerSlideEditor, CATEGORY_ICON_OPTIONS, CITIES, CategoryEditorModal, CategoryIcon, Check, CheckCircle2, CustomerEditorModal, CustomerOrdersModal, Edit2, ExternalLink, FolderTree, History, ImageIcon, LayoutDashboard, Lock, LogOut, Mail, MapPin, Menu, NaturaActionCard, NaturaMetricCard, OrderEditorModal, OrderReceiptModal, PICKUP_LOCATIONS, POPULAR_CATEGORY_EMOJIS, PRESET_IMAGES, Package, Phone, Plus, ProductEditorModal, Receipt, RefreshCw, Save, onResetCatalog, Search, Settings, ShoppingBag, SidebarItem, Sliders, Sparkles, Store, Trash2, Upload, UserCheck, UserPlus, UserX, Users, X, activeTab, banners, categories, categorySearch, cn, customHeadScript, customerSearch, customerStatusFilter, customers, deletingCategory, deletingCustomer, deletingOrder, deletingProduct, editingCategory, editingCustomer, editingOrder, editingProduct, filteredCategories, filteredCustomers, filteredProducts, freeShippingThreshold, getCategoryIconMeta, googleAnalyticsId, googleSiteVerification, googleTagManagerId, handleAddNewSlide, handleDeleteSlide, handleLogoFileUpload, handleMoveCategory, handleMoveSlide, handleSaveCategoriesOrder, handleSaveSingleSlide, handleSaveStoreSettings, handleTestTracking, isCreatingCategory, isCreatingCustomer, isCreatingProduct, isCustomImageIcon, isPresetIcon, localBanners, localCategories, logoFileInputRef, logoInputUrl, logoUploadError, metaPixelId, mobileSidebarOpen, onAddCategory, onAddCustomer, onAddProduct, onClose, onDeleteCategory, onDeleteCustomer, onDeleteOrder, onDeleteProduct, onEditCategory, onEditCustomer, onEditOrder, onEditProduct, onLogout, onRefresh, onSaveSettings, onUpdateBanners, onUpdateCategories, onUpdateOrderStatus, open, orders, productCategoryFilter, products, readAndOptimizeImage, rs, savingBanners, savingCategories, savingSettings, searchQuery, setActiveTab, setCategorySearch, setCustomHeadScript, setCustomerSearch, setCustomerStatusFilter, setDeletingCategory, setDeletingCustomer, setDeletingOrder, setDeletingProduct, setEditingCategory, setEditingCustomer, setEditingOrder, setEditingProduct, setFreeShippingThreshold, setGoogleAnalyticsId, setGoogleSiteVerification, setGoogleTagManagerId, setIsCreatingCategory, setIsCreatingCustomer, setIsCreatingProduct, setLocalBanners, setLocalCategories, setLogoInputUrl, setLogoUploadError, setMetaPixelId, setMobileSidebarOpen, setProductCategoryFilter, setSavingBanners, setSavingCategories, setSavingSettings, setSearchQuery, setStoreAbout, setStoreAddress, setStoreEmail, setStoreLogo, setStoreName, setStorePhone, setTestResult, setTestingTracking, setTiktokPixelId, setToastMessage, setTrackingEnabled, setViewingCustomerOrders, setViewingSlipOrder, settings, showToast, stats, storeAbout, storeAddress, storeEmail, storeLogo, storeName, storePhone, testResult, testingTracking, tiktokPixelId, toastMessage, trackingEnabled, unassignedProducts, useEffect, useMemo, useRef, useState, viewingCustomerOrders, viewingSlipOrder, paymentMethods, setPaymentMethods };
   if (!open) return null;
 
   return (
@@ -639,16 +626,6 @@ export function AdminDashboard({
             icon={<Users size={18} />}
             label="Customers"
             badge={(customers || []).length.toString()}
-          />
-
-          <SidebarItem
-            active={activeTab === 'cities'}
-            onClick={() => {
-              setActiveTab('cities');
-              setMobileSidebarOpen(false);
-            }}
-            icon={<MapPin size={18} />}
-            label="City Delivery"
           />
 
           <SidebarItem
@@ -811,7 +788,6 @@ export function AdminDashboard({
           {/* ========================================================= */}
           {/* TAB 5: CITY COVERAGE & DELIVERY                           */}
           {/* ========================================================= */}
-          {activeTab === 'cities' && <AdminCities context={tabContext} />}
 
           {/* ========================================================= */}
           {/* TAB 6: HERO BANNERS & SLIDERS                             */}

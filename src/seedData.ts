@@ -14,10 +14,10 @@ export const INITIAL_HERO_SLIDES: HeroSlide[] = [
   },
   {
     id: 'h2',
-    eyebrow: 'Nationwide Shipping',
-    title: 'Fresh Coconuts, Anywhere in Pakistan',
-    subtitle: 'Tender and malai coconuts packed in protective crates and shipped to every major city.',
-    price: 'From Rs. 1,200',
+    eyebrow: 'Karachi Delivery',
+    title: 'Fresh Coconuts, Delivered Across Karachi',
+    subtitle: 'Tender and malai coconuts, picked fresh and delivered to your door anywhere in Karachi.',
+    price: '',
     cta: 'Shop Coconuts',
     image: 'https://images.pexels.com/photos/18139256/pexels-photo-18139256.jpeg?auto=compress&cs=tinysrgb&h=900&w=1200',
     align: 'left',
@@ -45,9 +45,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 1200,
     originalPrice: 1500,
     unit: 'pack of 6',
-    badge: 'Nationwide',
+    badge: 'Karachi',
     size: 'Pack of 6 (Approx. 1.8L - 2.2L total water)',
-    cityVisibility: 'nationwide',
+    cityVisibility: 'karachi_only',
     inStock: true,
     description: 'Hand-picked green tender coconuts sourced directly from coastal farms. Packed with naturally sweet water rich in vital potassium, magnesium, and natural electrolytes.',
     howToUse: 'Chill the coconuts in the refrigerator for 2-3 hours for best taste. Cut off the top crown with a heavy kitchen knife or coconut opener, insert a straw, and drink immediately. Once finished, scoop out the thin, jelly-like tender flesh with a spoon.',
@@ -68,8 +68,8 @@ export const INITIAL_PRODUCTS: Product[] = [
         answer: 'Whole, uncut tender coconuts can be kept at room temperature in a dry and shaded place for up to 7-10 days, or refrigerated for up to 3 weeks.'
       },
       {
-        question: 'How do you ship fresh coconuts nationwide without damage?',
-        answer: 'We pack our coconuts in custom heavy-duty shock-absorbing ventilated crates with protective padding, ensuring they arrive completely undamaged and fresh.'
+        question: 'How do you deliver fresh coconuts without damage?',
+        answer: 'We pack our coconuts in heavy-duty ventilated crates with protective padding, so they arrive at your Karachi doorstep undamaged and fresh.'
       },
       {
         question: 'Is any sugar, water, or preservative added?',
@@ -108,9 +108,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     image: 'https://images.pexels.com/photos/8995296/pexels-photo-8995296.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
     price: 1650,
     unit: 'pack of 9',
-    badge: 'Nationwide',
+    badge: 'Karachi',
     size: 'Pack of 9 Medium-Large Coconuts',
-    cityVisibility: 'nationwide',
+    cityVisibility: 'karachi_only',
     inStock: true,
     description: 'Semi-mature coconuts prized for their thick, rich, and creamy coconut malai. Perfect for making traditional desserts, coconut curries, or eating fresh with a touch of honey.',
     howToUse: 'Crack open the coconut, pour out the sweet water into a glass, and use a sturdy spoon or scraper to collect the thick, velvety white meat. Ideal for blending into shakes, curries, or baking.',
@@ -138,8 +138,8 @@ export const INITIAL_PRODUCTS: Product[] = [
         answer: 'Once scooped out, store the malai in an airtight container in your refrigerator and consume within 3-4 days, or freeze for up to 1 month.'
       },
       {
-        question: 'Do you deliver this to Lahore, Islamabad, and other cities?',
-        answer: 'Yes, this product is eligible for nationwide courier delivery across all major cities of Pakistan.'
+        question: 'Which areas do you deliver this to?',
+        answer: 'We currently deliver across Karachi only. Pick your Karachi area when you place the order.'
       },
       {
         question: 'What if a coconut arrives dried out or spoiled?',
@@ -168,7 +168,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     unit: 'pack of 12',
     badge: 'Popular',
     size: '12 Coconuts (6 Tender + 6 Malai)',
-    cityVisibility: 'nationwide',
+    cityVisibility: 'karachi_only',
     inStock: true,
     description: 'The ultimate sampler box: 6 tender young coconuts loaded with refreshing water, plus 6 semi-mature coconuts rich with thick malai meat. The best of both worlds in one delivery.',
     howToUse: 'Enjoy the tender coconuts first for instant hydration after workouts or hot afternoons, and use the malai coconuts for morning breakfast smoothies or family desserts.',
@@ -191,12 +191,12 @@ export const INITIAL_PRODUCTS: Product[] = [
         answer: 'Yes, you can leave a note during checkout or message our customer care on WhatsApp if you prefer an 8/4 split.'
       },
       {
-        question: 'How fast is nationwide delivery for this box?',
-        answer: 'Orders to Lahore, Islamabad, Rawalpindi, and Faisalabad typically take 2-3 business days via priority express logistics.'
+        question: 'How fast is delivery for this box?',
+        answer: 'Same-day delivery is available via Bykea. With Cash on Delivery, orders received before 11:00 am are delivered the same day and later orders the next day.'
       },
       {
-        question: 'Is COD available for nationwide orders?',
-        answer: 'Yes! Cash on Delivery is available across all serviceable cities in Pakistan.'
+        question: 'Is Cash on Delivery available?',
+        answer: 'Yes! Cash on Delivery is available across Karachi.'
       }
     ],
   },

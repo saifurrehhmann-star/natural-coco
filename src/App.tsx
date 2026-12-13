@@ -6,7 +6,6 @@ import {
   useLocationState,
   useCart,
   useHeroVariant,
-  useCityBannerDismiss,
   useScrollReveal,
   useStoreData,
   useCustomerAuth,
@@ -23,7 +22,6 @@ import {
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
 import { HeroSwitcher } from '@/components/HeroSwitcher';
-import { CityBanner } from '@/components/CityBanner';
 import { CategorySection } from '@/components/CategorySection';
 import { CategoryProductsModal } from '@/components/CategoryProductsModal';
 import { ProductModal } from '@/components/ProductModal';
@@ -48,7 +46,6 @@ export default function App() {
   const { location, saveLocation } = useLocationState();
   const { items, addItem, updateQuantity, removeItem, clearCart } = useCart();
   const { variant: heroVariant, setVariant: setHeroVariant } = useHeroVariant();
-  const { dismissed: bannerDismissed, dismiss: dismissBanner } = useCityBannerDismiss();
   const { customer: customerUser, logout: handleCustomerLogout, saveCustomerSession, refreshCustomer } = useCustomerAuth();
   useScrollReveal();
 
@@ -268,13 +265,6 @@ export default function App() {
           }}
         />
         <HeroSwitcher variant={heroVariant} onChange={setHeroVariant} />
-
-        <CityBanner
-          location={location}
-          onOpenLocation={() => setOverlay('location')}
-          dismissed={bannerDismissed}
-          onDismiss={dismissBanner}
-        />
 
         {/* Shop */}
         <div

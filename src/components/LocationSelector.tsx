@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Check, X, ChevronDown, AlertCircle, Phone } from 'lucide-react';
+import { MapPin, X, ChevronDown, AlertCircle, Phone } from 'lucide-react';
 import type { LocationState } from '@/types';
 import { KARACHI_DELIVERY_AREAS } from '@/data';
 import { cn } from '@/utils/cn';
@@ -12,17 +12,14 @@ interface Props {
   forceOpen?: boolean;
 }
 
-type Coverage = 'karachi' | 'nationwide';
-
+/** Natura Coco delivers in Karachi only: the customer picks their area and phone number. */
 export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: Props) {
-  const [coverage, setCoverage] = useState<Coverage>(initial.coverage ?? (initial.cityId === 'karachi' ? 'karachi' : 'nationwide'));
   const [deliveryArea, setDeliveryArea] = useState(initial.deliveryArea ?? '');
   const [phone, setPhone] = useState(initial.phone);
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setCoverage(initial.coverage ?? (initial.cityId === 'karachi' ? 'karachi' : 'nationwide'));
     setDeliveryArea(initial.deliveryArea ?? '');
     setPhone(initial.phone);
     setTouched(false);
@@ -30,16 +27,16 @@ export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: 
 
   if (!open) return null;
 
-  const canSave = coverage === 'nationwide' || !!deliveryArea;
+  const canSave = !!deliveryArea;
   const handleSave = () => {
     setTouched(true);
     if (!canSave) return;
     onSave({
       mode: 'delivery',
-      coverage,
-      cityId: coverage === 'karachi' ? 'karachi' : null,
+      coverage: 'karachi',
+      cityId: 'karachi',
       pickupId: null,
-      deliveryArea: coverage === 'karachi' ? deliveryArea : '',
+      deliveryArea,
       phone,
     });
     onClose();
@@ -53,43 +50,24 @@ export function LocationSelector({ open, onClose, onSave, initial, forceOpen }: 
         <div className="px-5 pb-5">
           <div className="flex items-start justify-between pt-2">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-palm-500">Delivery Location</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-palm-500">Delivery Location · Karachi</p>
               <h2 className="mt-1 text-2xl font-extrabold text-palm-900">Where should we deliver?</h2>
             </div>
             {!forceOpen && <button onClick={onClose} className="rounded-full p-2 text-palm-500 hover:bg-palm-100" aria-label="Close"><X size={20} /></button>}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {([
-              { id: 'karachi', title: 'Karachi', hint: 'Local delivery' },
-              { id: 'nationwide', title: 'Nationwide', hint: 'Across Pakistan' },
-            ] as const).map((option) => {
-              const active = coverage === option.id;
-              return (
-                <button key={option.id} type="button" onClick={() => setCoverage(option.id)} className={cn('flex items-center gap-3 rounded-2xl border p-3 text-left transition', active ? 'border-palm-500 bg-palm-50 shadow-soft' : 'border-palm-200 bg-white hover:border-palm-300')}>
-                  <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2', active ? 'border-palm-600 bg-palm-600 text-white' : 'border-palm-300 text-transparent')}><Check size={16} /></span>
-                  <span><span className="block text-sm font-bold text-palm-900">{option.title}</span><span className="mt-0.5 block text-xs text-palm-500">{option.hint}</span></span>
-                </button>
-              );
-            })}
-          </div>
-
-          {coverage === 'karachi' ? (
-            <div className="mt-4">
-              <label htmlFor="delivery-area" className="text-xs font-bold uppercase tracking-wider text-palm-500">Karachi Delivery Area</label>
-              <div className="relative mt-1.5">
-                <MapPin size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-palm-400" />
-                <select id="delivery-area" value={deliveryArea} onChange={(e) => setDeliveryArea(e.target.value)} className={cn('w-full appearance-none rounded-2xl border bg-white py-3.5 pl-10 pr-10 text-base sm:text-sm font-medium text-palm-900 outline-none transition focus:border-palm-500', touched && !deliveryArea ? 'border-coral-400' : 'border-palm-200')}>
-                  <option value="">Select your area</option>
-                  {KARACHI_DELIVERY_AREAS.map((area) => <option key={area} value={area}>{area}</option>)}
-                </select>
-                <ChevronDown size={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-palm-400" />
-              </div>
-              {touched && !deliveryArea && <p className="mt-2 flex items-center gap-1.5 text-xs text-coral-700"><AlertCircle size={14} />Please select your Karachi area.</p>}
+          <div className="mt-4">
+            <label htmlFor="delivery-area" className="text-xs font-bold uppercase tracking-wider text-palm-500">Karachi Delivery Area</label>
+            <div className="relative mt-1.5">
+              <MapPin size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-palm-400" />
+              <select id="delivery-area" value={deliveryArea} onChange={(e) => setDeliveryArea(e.target.value)} className={cn('w-full appearance-none rounded-2xl border bg-white py-3.5 pl-10 pr-10 text-base sm:text-sm font-medium text-palm-900 outline-none transition focus:border-palm-500', touched && !deliveryArea ? 'border-coral-400' : 'border-palm-200')}>
+                <option value="">Select your area</option>
+                {KARACHI_DELIVERY_AREAS.map((area) => <option key={area} value={area}>{area}</option>)}
+              </select>
+              <ChevronDown size={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-palm-400" />
             </div>
-          ) : (
-            <p className="mt-4 rounded-2xl bg-palm-50 px-4 py-3 text-sm text-palm-700">Nationwide delivery includes products available across Pakistan.</p>
-          )}
+            {touched && !deliveryArea && <p className="mt-2 flex items-center gap-1.5 text-xs text-coral-700"><AlertCircle size={14} />Please select your Karachi area.</p>}
+          </div>
 
           <div className="mt-4">
             <label htmlFor="location-phone" className="text-xs font-bold uppercase tracking-wider text-palm-500">Phone Number</label>

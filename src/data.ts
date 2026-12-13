@@ -16,6 +16,9 @@ export const CITIES: City[] = [
   { id: 'quetta', name: 'Quetta', province: 'Balochistan', deliveryFee: 499, deliveryEta: '3–4 days', karachiOnly: false },
 ];
 
+/** Natura Coco delivers in Karachi only: the cities shown to customers. */
+export const DELIVERY_CITIES: City[] = CITIES.filter((city) => city.id === 'karachi');
+
 export const KARACHI_DELIVERY_AREAS = [
   "Bahadurabad",
   "Bath Island",
@@ -172,7 +175,7 @@ export const PICKUP_LOCATIONS: PickupLocation[] = [
 ];
 
 export const CATEGORIES: Category[] = [
-  { id: 'fresh-coconuts', name: 'Fresh Coconuts', tagline: 'Sourced fresh, delivered nationwide', nationwide: true, emoji: 'coconut' },
+  { id: 'fresh-coconuts', name: 'Fresh Coconuts', tagline: 'Sourced fresh, delivered across Karachi', nationwide: false, emoji: 'coconut' },
   { id: 'bottled-coconut-water', name: 'Bottled Coconut Water', tagline: 'Pure, chilled, no preservatives', nationwide: false, emoji: 'bottle' },
   { id: 'fresh-juices', name: 'Fresh Natural Juices', tagline: 'Cold-pressed daily in Karachi', nationwide: false, emoji: 'juice' },
   { id: 'bundles', name: 'Bundles & Combos', tagline: 'Save more on multi-packs', nationwide: false, emoji: 'bundle' },

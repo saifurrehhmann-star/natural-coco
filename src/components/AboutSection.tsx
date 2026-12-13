@@ -1,9 +1,9 @@
 import { Leaf, Truck, ShieldCheck, Heart } from 'lucide-react';
-import { CITIES } from '@/data';
+import { DELIVERY_CITIES } from '@/data';
 
 const VALUES = [
   { icon: Leaf, title: '100% Natural', text: 'No concentrates, no preservatives — just fresh fruit and coconut.' },
-  { icon: Truck, title: 'Nationwide Delivery', text: 'Fresh coconuts shipped to every major city in Pakistan.' },
+  { icon: Truck, title: 'Karachi Delivery', text: 'Fresh coconuts and juices delivered across Karachi.' },
   { icon: ShieldCheck, title: 'Sourced with Care', text: 'Hand-picked from trusted farms across Sindh and Punjab.' },
   { icon: Heart, title: 'Made Fresh Daily', text: 'Juices cold-pressed every morning in our Karachi kitchen.' },
 ];
@@ -32,8 +32,8 @@ export function AboutSection() {
               preservatives, no added nonsense.
             </p>
             <p className="mt-3 text-sm sm:text-base text-palm-700 leading-relaxed">
-              From a tender coconut on a Lahore rooftop to a chilled bottle of mango juice
-              on a Karachi afternoon, we’re here to keep Pakistan hydrated the natural way.
+              From a tender coconut at a Clifton sea view to a chilled bottle of mango juice
+              on a Karachi afternoon, we’re here to keep Karachi hydrated the natural way.
             </p>
 
             <div className="mt-6">
@@ -41,7 +41,7 @@ export function AboutSection() {
                 Delivering to
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {CITIES.map((c) => (
+                {DELIVERY_CITIES.map((c) => (
                   <span
                     key={c.id}
                     className="chip bg-white text-xs text-palm-700 shadow-soft"

@@ -1,5 +1,5 @@
 import { Phone, Mail, MessageCircle, Facebook, Instagram, Twitter, MapPin } from 'lucide-react';
-import { BRAND, NAV_LINKS, CITIES } from '@/data';
+import { BRAND, NAV_LINKS, DELIVERY_CITIES } from '@/data';
 
 interface FooterProps {
   logo?: string;
@@ -105,7 +105,7 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
               We Deliver To
             </h3>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {CITIES.map((c) => (
+              {DELIVERY_CITIES.map((c) => (
                 <span
                   key={c.id}
                   className="chip bg-palm-800 text-[11px] text-cream-200/80"
@@ -115,7 +115,7 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
               ))}
             </div>
             <p className="mt-3 text-xs text-cream-300/60">
-              Fresh coconuts ship nationwide. Juices & bottled drinks available in Karachi.
+              Fresh coconuts, juices & bottled drinks delivered across Karachi.
             </p>
           </div>
         </div>

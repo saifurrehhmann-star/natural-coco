@@ -1,8 +1,8 @@
 import type React from 'react';
 import { useRef, useState } from 'react';
-import { FolderTree, ShoppingBag, MapPin, Plus, Trash2, Edit2, CheckCircle2, Save, X, Sliders, Sparkles, Upload, Image as ImageIcon, AlertCircle, ArrowUp, ArrowDown, Receipt, UserPlus, Lock } from 'lucide-react';
-import type { Product, Category, HeroSlide, OrderDetails, OrderStage, CityVisibility, CityId, Customer } from '@/types';
-import { CITIES } from '@/data';
+import { FolderTree, ShoppingBag, Plus, Trash2, Edit2, CheckCircle2, Save, X, Sparkles, Upload, Image as ImageIcon, AlertCircle, ArrowUp, ArrowDown, Receipt, UserPlus, Lock } from 'lucide-react';
+import type { Product, Category, HeroSlide, OrderDetails, OrderStage, Customer } from '@/types';
+import { DELIVERY_CITIES } from '@/data';
 import { rs } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { CategoryIcon, CATEGORY_ICON_OPTIONS, getCategoryIconMeta, POPULAR_CATEGORY_EMOJIS, isCustomImageIcon, isPresetIcon } from '@/utils/icons';
@@ -170,7 +170,7 @@ export function BannerSlideEditor({
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-palm-700 block mb-1">Price Tag Text</label>
+              <label className="text-xs font-bold text-palm-700 block mb-1">Price Tag Text (optional)</label>
               <input
                 type="text"
                 value={slide.price}
@@ -198,7 +198,7 @@ export function BannerSlideEditor({
               type="text"
               value={slide.subtitle}
               onChange={(e) => onChange({ ...slide, subtitle: e.target.value })}
-              placeholder="e.g. Six chilled bottles of pure coconut water delivered across Pakistan."
+              placeholder="e.g. Six chilled bottles of pure coconut water delivered across Karachi."
               className="checkout-input py-2 text-base sm:text-xs"
             />
           </div>
@@ -359,9 +359,7 @@ export function ProductEditorModal({
   const [size, setSize] = useState(product?.size || '');
   const [description, setDescription] = useState(product?.description || '');
   const [howToUse, setHowToUse] = useState(product?.howToUse || '');
-  const [cityVisibility, setCityVisibility] = useState<CityVisibility>(product?.cityVisibility || 'nationwide');
-  const [allowedCityIds, setAllowedCityIds] = useState<CityId[]>(product?.allowedCityIds || ['karachi']);
-  const [inStock, setInStock] = useState(product?.inStock !== false);
+    const [inStock, setInStock] = useState(product?.inStock !== false);
 
   const [benefits, setBenefits] = useState<string[]>(product?.benefits ? product.benefits : []);
   const [newBenefitText, setNewBenefitText] = useState('');
@@ -445,8 +443,9 @@ export function ProductEditorModal({
       howToUse: howToUse.trim() || undefined,
       benefits: benefits.filter((b) => b.trim().length > 0),
       faqs: faqs.filter((f) => f.question.trim().length > 0 && f.answer.trim().length > 0),
-      cityVisibility,
-      allowedCityIds: cityVisibility === 'custom' ? allowedCityIds : undefined,
+      // Natura Coco delivers in Karachi only.
+      cityVisibility: 'karachi_only',
+      allowedCityIds: undefined,
       inStock,
     });
     } catch (err) {
@@ -516,7 +515,7 @@ export function ProductEditorModal({
                   )}
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {cat.name} ({cat.nationwide ? 'Nationwide' : 'Karachi'})
+                      {cat.name}
                     </option>
                   ))}
                 </select>
@@ -561,7 +560,7 @@ export function ProductEditorModal({
                   type="text"
                   value={badge}
                   onChange={(e) => setBadge(e.target.value)}
-                  placeholder="e.g. Nationwide, Bestseller"
+                  placeholder="e.g. Bestseller, Fresh"
                   className="checkout-input py-2.5 text-base sm:text-xs"
                 />
               </div>
@@ -584,83 +583,6 @@ export function ProductEditorModal({
               </label>
             </div>
 
-            <div className="space-y-3">
-              <label className="text-xs font-bold text-palm-700 block">Target Delivery Area:</label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setCityVisibility('nationwide')}
-                  className={cn(
-                    'flex flex-col items-center justify-center p-3.5 rounded-2xl border text-center transition cursor-pointer',
-                    cityVisibility === 'nationwide'
-                      ? 'border-coral-500 bg-coral-50 text-coral-700 font-bold shadow-soft'
-                      : 'border-palm-200 bg-white text-palm-700 hover:border-palm-300'
-                  )}
-                >
-                  <MapPin size={18} className="text-coral-500 mb-1" />
-                  <span className="text-xs font-extrabold">Nationwide</span>
-                  <span className="text-[10px] text-palm-500">All Pakistan Cities</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCityVisibility('karachi_only')}
-                  className={cn(
-                    'flex flex-col items-center justify-center p-3.5 rounded-2xl border text-center transition cursor-pointer',
-                    cityVisibility === 'karachi_only'
-                      ? 'border-palm-600 bg-palm-50 text-palm-800 font-bold shadow-soft'
-                      : 'border-palm-200 bg-white text-palm-700 hover:border-palm-300'
-                  )}
-                >
-                  <MapPin size={18} className="text-palm-600 mb-1" />
-                  <span className="text-xs font-extrabold">Karachi Only</span>
-                  <span className="text-[10px] text-palm-500">Express / Pickup</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCityVisibility('custom')}
-                  className={cn(
-                    'flex flex-col items-center justify-center p-3.5 rounded-2xl border text-center transition cursor-pointer',
-                    cityVisibility === 'custom'
-                      ? 'border-palm-800 bg-palm-100 text-palm-900 font-bold shadow-soft'
-                      : 'border-palm-200 bg-white text-palm-700 hover:border-palm-300'
-                  )}
-                >
-                  <Sliders size={18} className="text-palm-700 mb-1" />
-                  <span className="text-xs font-extrabold">Custom Selected</span>
-                  <span className="text-[10px] text-palm-500">Pick specific cities</span>
-                </button>
-              </div>
-
-              {cityVisibility === 'custom' && (
-                <div className="mt-3 p-3.5 rounded-2xl bg-cream-50 border border-palm-200">
-                  <span className="text-xs font-bold text-palm-800 block mb-2">Select Allowed Cities:</span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {CITIES.map((c) => {
-                      const selected = allowedCityIds.includes(c.id);
-                      return (
-                        <label key={c.id} className="flex items-center gap-1.5 text-xs text-palm-800 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setAllowedCityIds([...allowedCityIds, c.id]);
-                              } else {
-                                setAllowedCityIds(allowedCityIds.filter((id) => id !== c.id));
-                              }
-                            }}
-                            className="rounded text-palm-600 cursor-pointer"
-                          />
-                          <span>{c.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
 
           <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
@@ -928,7 +850,6 @@ export function CategoryEditorModal({
   const isEdit = !!category;
   const [name, setName] = useState(category?.name || '');
   const [tagline, setTagline] = useState(category?.tagline || '');
-  const [nationwide, setNationwide] = useState(category?.nationwide ?? true);
   const [emoji, setEmoji] = useState(category?.emoji || 'coconut');
   const [iconTab, setIconTab] = useState<'preset' | 'emoji' | 'image'>(() => {
     if (isCustomImageIcon(category?.emoji)) return 'image';
@@ -962,7 +883,8 @@ export function CategoryEditorModal({
         id: id || 'cat-' + Date.now(),
         name: name.trim(),
         tagline: tagline.trim() || 'Fresh and 100% natural',
-        nationwide,
+        // Natura Coco delivers in Karachi only.
+        nationwide: false,
         emoji: emoji || 'coconut',
       });
     } catch (err) {
@@ -1018,42 +940,9 @@ export function CategoryEditorModal({
               type="text"
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
-              placeholder="e.g. Sourced pure, delivered fresh across Pakistan"
+              placeholder="e.g. Sourced pure, delivered fresh across Karachi"
               className="checkout-input py-2.5 text-base sm:text-xs"
             />
-          </div>
-
-          <div>
-            <label className="font-bold text-palm-700 block mb-1">Delivery Scope</label>
-            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setNationwide(true)}
-                className={cn(
-                  'p-3 rounded-2xl border text-center transition cursor-pointer',
-                  nationwide
-                    ? 'border-coral-500 bg-coral-50 text-coral-700 font-bold'
-                    : 'border-palm-200 bg-white text-palm-700'
-                )}
-              >
-                <div className="font-extrabold">Nationwide</div>
-                <div className="text-[10px] text-palm-500">Shippable to all cities</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setNationwide(false)}
-                className={cn(
-                  'p-3 rounded-2xl border text-center transition cursor-pointer',
-                  !nationwide
-                    ? 'border-palm-600 bg-palm-50 text-palm-800 font-bold'
-                    : 'border-palm-200 bg-white text-palm-700'
-                )}
-              >
-                <div className="font-extrabold">Karachi Only</div>
-                <div className="text-[10px] text-palm-500">Chilled express delivery</div>
-              </button>
-            </div>
           </div>
 
           {/* Category Icon Chooser with Presets, Custom Emoji, and Upload/URL */}
@@ -1288,9 +1177,9 @@ export function CategoryEditorModal({
                   </h4>
                   <span className={cn(
                     'rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider',
-                    nationwide ? 'bg-coral-100 text-coral-800' : 'bg-palm-200 text-palm-800'
+                    'bg-palm-200 text-palm-800'
                   )}>
-                    {nationwide ? 'Nationwide' : 'Karachi Only'}
+                    Karachi
                   </span>
                 </div>
                 <p className="text-[11px] text-palm-600 truncate">
@@ -1748,11 +1637,13 @@ export function CustomerEditorModal({
                 onChange={(e) => setCity(e.target.value)}
                 className="checkout-input py-2 text-base sm:text-xs font-bold cursor-pointer"
               >
-                {CITIES.map((c) => (
+                {DELIVERY_CITIES.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name} ({c.province})
                   </option>
                 ))}
+                {/* Older customers may have signed up from another city: keep their value visible. */}
+                {city && !DELIVERY_CITIES.some((c) => c.name === city) && <option value={city}>{city}</option>}
               </select>
             </div>
           </div>

@@ -29,8 +29,8 @@ export function AdminOverview({ context }: AdminPanelProps) {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <NaturaMetricCard label="Total Products" value={stats.totalProducts.toString()} badge="Catalog Active" />
                 <NaturaMetricCard label="Categories" value={stats.totalCategories.toString()} badge="Sections" />
-                <NaturaMetricCard label="Nationwide" value={stats.nationwideCount.toString()} badge="Coconuts" />
-                <NaturaMetricCard label="Karachi Express" value={stats.karachiOnlyCount.toString()} badge="Juices & Shakes" />
+                <NaturaMetricCard label="In Stock" value={stats.inStockCount.toString()} badge="Products" />
+                <NaturaMetricCard label="Total Orders" value={stats.totalOrders.toString()} badge="Karachi" />
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

@@ -229,9 +229,11 @@ function FullSlide({
           </h1>
           <p className="mt-2 max-w-md text-xs sm:text-lg opacity-90">{slide.subtitle}</p>
           <div className="mt-4 flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <span className="rounded-full bg-white/95 px-3.5 py-1.5 sm:px-4 text-sm sm:text-lg font-extrabold text-palm-900 shadow-soft whitespace-nowrap">
-              {slide.price}
-            </span>
+            {slide.price && (
+              <span className="rounded-full bg-white/95 px-3.5 py-1.5 sm:px-4 text-sm sm:text-lg font-extrabold text-palm-900 shadow-soft whitespace-nowrap">
+                {slide.price}
+              </span>
+            )}
             <button
               onClick={onCta}
               className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap"
@@ -299,9 +301,11 @@ function SplitSlide({
         </h1>
         <p className="mt-2 max-w-md text-xs sm:text-base opacity-90">{slide.subtitle}</p>
         <div className="mt-4 sm:mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <span className="rounded-full bg-white/95 px-3.5 py-1.5 sm:px-4 text-sm sm:text-lg font-extrabold text-palm-900 shadow-soft whitespace-nowrap">
-            {slide.price}
-          </span>
+          {slide.price && (
+            <span className="rounded-full bg-white/95 px-3.5 py-1.5 sm:px-4 text-sm sm:text-lg font-extrabold text-palm-900 shadow-soft whitespace-nowrap">
+              {slide.price}
+            </span>
+          )}
           <button onClick={onCta} className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap">
             {slide.cta} <ArrowRight size={17} />
           </button>
@@ -370,7 +374,7 @@ function CardHero({ slides, onCta }: { slides: HeroSlide[]; onCta: () => void })
               <h3 className="text-lg font-extrabold leading-tight text-palm-900">{s.title}</h3>
               <p className="mt-1 text-xs sm:text-sm text-palm-600 line-clamp-2">{s.subtitle}</p>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-base sm:text-lg font-extrabold text-coral-600">{s.price}</span>
+                {s.price ? <span className="text-base sm:text-lg font-extrabold text-coral-600">{s.price}</span> : <span />}
                 <button onClick={onCta} className="btn-primary px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
                   {s.cta}
                 </button>

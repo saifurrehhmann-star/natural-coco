@@ -228,6 +228,9 @@ export interface PaymentMethodSetting {
   title: string;
   label: string;
   details: string[];
+  /** Optional second list shown under the details, e.g. "Bank Details:". */
+  extraTitle?: string;
+  extraDetails?: string[];
   deliveryFee: number | null;
   paymentStatus: string;
   orderMethod?: string;

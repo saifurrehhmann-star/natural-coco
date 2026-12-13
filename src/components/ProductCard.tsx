@@ -16,9 +16,7 @@ export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: P
       ? Math.round((1 - product.price / product.originalPrice) * 100)
       : 0;
   const coverageTag =
-    product.cityVisibility === 'nationwide'
-      ? 'Nationwide'
-      : product.cityVisibility === 'karachi_only'
+    product.cityVisibility === 'nationwide' || product.cityVisibility === 'karachi_only'
         ? 'Karachi'
         : product.cityVisibility === 'custom'
           ? 'Selected Cities'

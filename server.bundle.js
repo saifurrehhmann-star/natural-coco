@@ -18,6 +18,7 @@ var CITIES = [
   { id: "peshawar", name: "Peshawar", province: "KP", deliveryFee: 449, deliveryEta: "3\u20134 days", karachiOnly: false },
   { id: "quetta", name: "Quetta", province: "Balochistan", deliveryFee: 499, deliveryEta: "3\u20134 days", karachiOnly: false }
 ];
+var DELIVERY_CITIES = CITIES.filter((city) => city.id === "karachi");
 var PICKUP_LOCATIONS = [
   {
     id: "khi-main",
@@ -30,7 +31,7 @@ var PICKUP_LOCATIONS = [
   }
 ];
 var CATEGORIES = [
-  { id: "fresh-coconuts", name: "Fresh Coconuts", tagline: "Sourced fresh, delivered nationwide", nationwide: true, emoji: "coconut" },
+  { id: "fresh-coconuts", name: "Fresh Coconuts", tagline: "Sourced fresh, delivered across Karachi", nationwide: false, emoji: "coconut" },
   { id: "bottled-coconut-water", name: "Bottled Coconut Water", tagline: "Pure, chilled, no preservatives", nationwide: false, emoji: "bottle" },
   { id: "fresh-juices", name: "Fresh Natural Juices", tagline: "Cold-pressed daily in Karachi", nationwide: false, emoji: "juice" },
   { id: "bundles", name: "Bundles & Combos", tagline: "Save more on multi-packs", nationwide: false, emoji: "bundle" },
@@ -52,15 +53,21 @@ var DEFAULT_PAYMENT_METHODS = [
     title: "Option 1 \u2014 Same-Day Delivery (Bykea)",
     label: "Advance Payment",
     details: [
-      "Same-day delivery",
+      "Delivery within 45 minutes",
       "Delivery charges confirmed after order placement",
-      "Full advance payment required"
+      "Payment to be made online in Advance"
+    ],
+    extraTitle: "Bank Details:",
+    extraDetails: [
+      "Meezan Bank Ltd",
+      "Account title: Natura Coco",
+      "Account No: 10480113260342",
+      "IBAN: PK08MEZN0010480113260342"
     ],
     deliveryFee: null,
     paymentStatus: "Advance Payment Needed",
     orderMethod: "Same-Day Delivery - Via Bykea (Advance Payment)",
     etaKarachi: "Same-Day Via Bykea",
-    etaNationwide: "Same-Day Via Bykea",
     enabled: true
   },
   {
@@ -68,32 +75,15 @@ var DEFAULT_PAYMENT_METHODS = [
     title: "Option 2 \u2014 Cash on Delivery (COD)",
     label: "Pay on Delivery",
     details: [
-      "Karachi: Next-day delivery \u2014 Rs. 200",
-      "Nationwide: 4\u20135 working days \u2014 Rs. 200",
-      "Pay when you receive your parcel"
+      "Order received before 11.00 am deliver on Same day",
+      "Orders received after 11.00 am deliver on Next Day",
+      "Delivery charges Rs. 200",
+      "Pay when you receive the parcel."
     ],
     deliveryFee: 200,
     paymentStatus: "Pending on Delivery (COD)",
-    orderMethodKarachi: "COD (Karachi) - Next-Day Delivery",
-    orderMethodNationwide: "COD (Nationwide) - 4 to 5 working days",
-    etaKarachi: "Next-Day Delivery",
-    etaNationwide: "4\u20135 working days",
-    enabled: true
-  },
-  {
-    id: "bank-transfer",
-    title: "Option 3 \u2014 Bank Transfer",
-    label: "Meezan Bank Ltd",
-    details: [
-      "Account title: Natura Coco",
-      "Account No: 10480113260342",
-      "IBAN: PK08MEZN0010480113260342"
-    ],
-    deliveryFee: 200,
-    paymentStatus: "Awaiting Bank Transfer",
-    orderMethod: "Bank Transfer - Meezan Bank",
-    etaKarachi: "Next-Day Delivery",
-    etaNationwide: "4\u20135 working days",
+    orderMethod: "Cash on Delivery (COD) - Karachi",
+    etaKarachi: "Same-Day / Next-Day Delivery",
     enabled: true
   }
 ];
@@ -225,9 +215,9 @@ var INITIAL_PRODUCTS = [
     price: 1200,
     originalPrice: 1500,
     unit: "pack of 6",
-    badge: "Nationwide",
+    badge: "Karachi",
     size: "Pack of 6 (Approx. 1.8L - 2.2L total water)",
-    cityVisibility: "nationwide",
+    cityVisibility: "karachi_only",
     inStock: true,
     description: "Hand-picked green tender coconuts sourced directly from coastal farms. Packed with naturally sweet water rich in vital potassium, magnesium, and natural electrolytes.",
     howToUse: "Chill the coconuts in the refrigerator for 2-3 hours for best taste. Cut off the top crown with a heavy kitchen knife or coconut opener, insert a straw, and drink immediately. Once finished, scoop out the thin, jelly-like tender flesh with a spoon.",
@@ -248,8 +238,8 @@ var INITIAL_PRODUCTS = [
         answer: "Whole, uncut tender coconuts can be kept at room temperature in a dry and shaded place for up to 7-10 days, or refrigerated for up to 3 weeks."
       },
       {
-        question: "How do you ship fresh coconuts nationwide without damage?",
-        answer: "We pack our coconuts in custom heavy-duty shock-absorbing ventilated crates with protective padding, ensuring they arrive completely undamaged and fresh."
+        question: "How do you deliver fresh coconuts without damage?",
+        answer: "We pack our coconuts in heavy-duty ventilated crates with protective padding, so they arrive at your Karachi doorstep undamaged and fresh."
       },
       {
         question: "Is any sugar, water, or preservative added?",
@@ -288,9 +278,9 @@ var INITIAL_PRODUCTS = [
     image: "https://images.pexels.com/photos/8995296/pexels-photo-8995296.jpeg?auto=compress&cs=tinysrgb&h=650&w=940",
     price: 1650,
     unit: "pack of 9",
-    badge: "Nationwide",
+    badge: "Karachi",
     size: "Pack of 9 Medium-Large Coconuts",
-    cityVisibility: "nationwide",
+    cityVisibility: "karachi_only",
     inStock: true,
     description: "Semi-mature coconuts prized for their thick, rich, and creamy coconut malai. Perfect for making traditional desserts, coconut curries, or eating fresh with a touch of honey.",
     howToUse: "Crack open the coconut, pour out the sweet water into a glass, and use a sturdy spoon or scraper to collect the thick, velvety white meat. Ideal for blending into shakes, curries, or baking.",
@@ -318,8 +308,8 @@ var INITIAL_PRODUCTS = [
         answer: "Once scooped out, store the malai in an airtight container in your refrigerator and consume within 3-4 days, or freeze for up to 1 month."
       },
       {
-        question: "Do you deliver this to Lahore, Islamabad, and other cities?",
-        answer: "Yes, this product is eligible for nationwide courier delivery across all major cities of Pakistan."
+        question: "Which areas do you deliver this to?",
+        answer: "We currently deliver across Karachi only. Pick your Karachi area when you place the order."
       },
       {
         question: "What if a coconut arrives dried out or spoiled?",
@@ -348,7 +338,7 @@ var INITIAL_PRODUCTS = [
     unit: "pack of 12",
     badge: "Popular",
     size: "12 Coconuts (6 Tender + 6 Malai)",
-    cityVisibility: "nationwide",
+    cityVisibility: "karachi_only",
     inStock: true,
     description: "The ultimate sampler box: 6 tender young coconuts loaded with refreshing water, plus 6 semi-mature coconuts rich with thick malai meat. The best of both worlds in one delivery.",
     howToUse: "Enjoy the tender coconuts first for instant hydration after workouts or hot afternoons, and use the malai coconuts for morning breakfast smoothies or family desserts.",
@@ -371,12 +361,12 @@ var INITIAL_PRODUCTS = [
         answer: "Yes, you can leave a note during checkout or message our customer care on WhatsApp if you prefer an 8/4 split."
       },
       {
-        question: "How fast is nationwide delivery for this box?",
-        answer: "Orders to Lahore, Islamabad, Rawalpindi, and Faisalabad typically take 2-3 business days via priority express logistics."
+        question: "How fast is delivery for this box?",
+        answer: "Same-day delivery is available via Bykea. With Cash on Delivery, orders received before 11:00 am are delivered the same day and later orders the next day."
       },
       {
-        question: "Is COD available for nationwide orders?",
-        answer: "Yes! Cash on Delivery is available across all serviceable cities in Pakistan."
+        question: "Is Cash on Delivery available?",
+        answer: "Yes! Cash on Delivery is available across Karachi."
       }
     ]
   },
@@ -794,7 +784,7 @@ var bannerSchema = new Schema4(
     eyebrow: { type: String, required: true },
     title: { type: String, required: true },
     subtitle: { type: String, required: true },
-    price: { type: String, required: true },
+    price: { type: String, default: "" },
     cta: { type: String, required: true },
     image: { type: String, required: true },
     align: {
@@ -1376,6 +1366,8 @@ function sanitizePaymentMethods(value) {
       title: text(method.title, 120) || `Payment method ${index + 1}`,
       label: text(method.label, 120),
       details: Array.isArray(method.details) ? method.details.map((d) => text(d, 300)).filter(Boolean).slice(0, 20) : [],
+      extraTitle: text(method.extraTitle, 120) || void 0,
+      extraDetails: Array.isArray(method.extraDetails) ? method.extraDetails.map((d) => text(d, 300)).filter(Boolean).slice(0, 20) : void 0,
       deliveryFee: fee === null ? null : Math.max(0, Number(fee) || 0),
       paymentStatus: text(method.paymentStatus, 120) || "Pending",
       orderMethod: text(method.orderMethod, 200) || void 0,
@@ -1572,7 +1564,7 @@ app.post("/api/products", requireAdmin, async (req, res) => {
   const saved = await Product_default.create({
     benefits: [],
     faqs: [],
-    cityVisibility: "nationwide",
+    cityVisibility: "karachi_only",
     inStock: true,
     description: "",
     categoryId: "no-category",
@@ -1627,7 +1619,7 @@ app.put("/api/banners", requireAdmin, async (req, res) => {
   for (const [index, raw] of req.body.entries()) {
     const id = text(raw?.id, 80) || `h-${Date.now()}-${index}`;
     const slide = await sanitizeBanner(raw);
-    for (const field of ["eyebrow", "title", "subtitle", "price", "cta", "image"]) {
+    for (const field of ["eyebrow", "title", "subtitle", "cta", "image"]) {
       if (!slide[field]) {
         return res.status(400).json({ error: `Banner #${index + 1}: please fill in the ${field} field.` });
       }
@@ -1696,9 +1688,8 @@ app.post("/api/orders", async (req, res) => {
   const body = bodyOf(req);
   const mode = body.mode === "pickup" ? "pickup" : "delivery";
   const pickup = mode === "pickup" ? PICKUP_LOCATIONS.find((p) => p.id === body.pickupId) ?? PICKUP_LOCATIONS[0] : null;
-  const requestedCity = CITIES.some((city) => city.id === body.cityId) ? body.cityId : null;
-  const coverage = body.coverage === "karachi" || body.coverage === "nationwide" ? body.coverage : requestedCity === "karachi" ? "karachi" : "nationwide";
-  const cityId = mode === "pickup" ? null : coverage === "karachi" ? "karachi" : requestedCity;
+  const coverage = "karachi";
+  const cityId = mode === "pickup" ? null : "karachi";
   const location = { mode, coverage, cityId };
   const customerName = text(body.customerName, 100);
   const phone = text(body.phone, 30);
@@ -1708,6 +1699,7 @@ app.post("/api/orders", async (req, res) => {
   if (!customerName) throw new OrderValidationError("Please enter your name.");
   if (!isValidPhone(phone)) throw new OrderValidationError("Please enter a valid phone number (e.g. 03XX XXX XXXX).");
   if (mode === "delivery" && address.length < 5) throw new OrderValidationError("Please enter your complete delivery address.");
+  if (mode === "delivery" && !deliveryArea) throw new OrderValidationError("Please select your Karachi delivery area.");
   const requestedItems = Array.isArray(body.items) ? body.items : [];
   const productIds = requestedItems.map((item) => String(item?.productId));
   const products = await Product_default.find({ id: { $in: productIds } }).lean();
@@ -1722,7 +1714,6 @@ app.post("/api/orders", async (req, res) => {
   const method = enabledPaymentMethods(settings).find((m) => m.id === body.paymentMethodId);
   if (!method) throw new OrderValidationError("Please choose an available payment method.");
   const isPickup = mode === "pickup";
-  const isKarachi = isKarachiLocation(location);
   const pricing = computePricing({
     subtotal: cartTotal(items),
     method,
@@ -1748,12 +1739,12 @@ app.post("/api/orders", async (req, res) => {
     tax: pricing.tax,
     deliveryFee: pricing.deliveryFee,
     total: pricing.total,
-    paymentMethod: (isKarachi ? method.orderMethodKarachi : method.orderMethodNationwide) || method.orderMethod || method.title || "Payment method",
+    paymentMethod: method.orderMethodKarachi || method.orderMethod || method.title || "Payment method",
     paymentMethodId: method.id,
     paymentStatus: method.paymentStatus || "Pending",
     notes: notes || void 0,
     placedAt: karachiDateTime(),
-    eta: isPickup ? pickup?.readyIn || "20\u201330 min" : (isKarachi ? method.etaKarachi : method.etaNationwide) || "To be confirmed",
+    eta: isPickup ? pickup?.readyIn || "20\u201330 min" : method.etaKarachi || "To be confirmed",
     stage: "placed"
   });
   if (customer) {
