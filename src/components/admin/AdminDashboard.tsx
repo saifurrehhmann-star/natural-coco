@@ -17,6 +17,7 @@ import {
   X,
   ExternalLink,
   Sliders,
+  BookOpen,
   Store,
   Menu,
   Sparkles,
@@ -69,6 +70,7 @@ import { AdminCategories } from './AdminCategories';
 import { AdminOrders } from './AdminOrders';
 import { AdminCustomers } from './AdminCustomers';
 import { AdminBanners } from './AdminBanners';
+import { AdminBlog } from './AdminBlog';
 import { AdminSettings } from './AdminSettings';
 import { AdminAnalytics } from './AdminAnalytics';
 import { BannerSlideEditor, SidebarItem, NaturaMetricCard, NaturaActionCard, ProductEditorModal, CategoryEditorModal, OrderEditorModal, CustomerEditorModal, CustomerOrdersModal } from './AdminEditors';
@@ -99,10 +101,12 @@ interface Props {
   onEditOrder: (ref: string, updates: Partial<OrderDetails>) => Promise<void | unknown>;
   onDeleteOrder: (ref: string) => Promise<boolean | unknown>;
   onRefresh: () => void;
+  /** Re-reads the orders only; called every 30 seconds while the panel is open. */
+  onRefreshOrders?: () => Promise<void>;
   onLogout?: () => void;
 }
 
-type SidebarTab = 'dashboard' | 'products' | 'categories' | 'orders' | 'customers' | 'banners' | 'analytics' | 'settings';
+type SidebarTab = 'dashboard' | 'products' | 'categories' | 'orders' | 'customers' | 'banners' | 'blog' | 'analytics' | 'settings';
 
 
 
@@ -131,6 +135,7 @@ export function AdminDashboard({
   onEditOrder: editOrderRaw,
   onDeleteOrder: deleteOrderRaw,
   onRefresh,
+  onRefreshOrders,
   onLogout,
 }: Props) {
   const [activeTab, setActiveTab] = useState<SidebarTab>('dashboard');
@@ -268,6 +273,51 @@ export function AdminDashboard({
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToastMessage(null), duration);
   };
+
+  // Check for new orders every 30 seconds while the panel is open and visible.
+  useEffect(() => {
+    if (!open || !onRefreshOrders) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void onRefreshOrders();
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [open, onRefreshOrders]);
+
+  // Announce orders created after the panel was opened (toast + short chime), once each.
+  const panelOpenedAt = useRef(Date.now());
+  const announcedRefs = useRef(new Set<string>());
+  useEffect(() => {
+    if (open) panelOpenedAt.current = Date.now();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const fresh = orders.filter((o) => {
+      const created = Date.parse((o as OrderDetails & { createdAt?: string }).createdAt || '');
+      return created > panelOpenedAt.current && !announcedRefs.current.has(o.ref);
+    });
+    if (!fresh.length) return;
+    fresh.forEach((o) => announcedRefs.current.add(o.ref));
+    showToast(
+      fresh.length === 1
+        ? `🛎️ New order ${fresh[0].ref} — ${rs(fresh[0].total)} (${fresh[0].customerName || 'Customer'})`
+        : `🛎️ ${fresh.length} new orders received`,
+      8000
+    );
+    try {
+      const audio = new AudioContext();
+      const tone = audio.createOscillator();
+      const gain = audio.createGain();
+      tone.frequency.value = 880;
+      gain.gain.setValueAtTime(0.15, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.6);
+      tone.connect(gain).connect(audio.destination);
+      tone.start();
+      tone.stop(audio.currentTime + 0.6);
+    } catch {
+      /* sound not available */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
 
   /**
    * Wraps a save/delete action: when the server rejects it, the admin sees the
@@ -641,6 +691,16 @@ export function AdminDashboard({
           />
 
           <SidebarItem
+            active={activeTab === 'blog'}
+            onClick={() => {
+              setActiveTab('blog');
+              setMobileSidebarOpen(false);
+            }}
+            icon={<BookOpen size={18} />}
+            label="Blog Posts"
+          />
+
+          <SidebarItem
             active={activeTab === 'analytics'}
             onClick={() => {
               setActiveTab('analytics');
@@ -793,6 +853,7 @@ export function AdminDashboard({
           {/* TAB 6: HERO BANNERS & SLIDERS                             */}
           {/* ========================================================= */}
           {activeTab === 'banners' && <AdminBanners context={tabContext} />}
+          {activeTab === 'blog' && settings && <AdminBlog settings={settings} onSaveSettings={onSaveSettings} showToast={showToast} />}
 
           {/* ========================================================= */}
           {/* TAB 7: WEBSITE SETTINGS                                   */}

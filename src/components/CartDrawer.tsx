@@ -260,7 +260,7 @@ export function CartDrawer({
             )}
             <Line label="GST (5%)" value={rs(tax)} />
             <Line
-              label={location.mode === 'pickup' ? 'Pickup' : 'Next-Day COD (or Bykea)'}
+              label={location.mode === 'pickup' ? 'Pickup' : 'Delivery Charges'}
               value={
                 location.mode === 'pickup' || pricing.freeShipping
                   ? 'Free'

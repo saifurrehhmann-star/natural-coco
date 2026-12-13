@@ -17,7 +17,10 @@ import {
   trackViewProduct,
   trackAddToCart,
   trackPurchase,
+  trackInitiateCheckout,
 } from '@/utils/analytics';
+import { cartTotal } from '@/pricing';
+import { PolicyModal, type PolicyKind } from '@/components/PolicyModal';
 
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
@@ -76,9 +79,12 @@ export default function App() {
     removeOrder,
     saveSettings,
     refreshData,
+    refreshOrders,
   } = useStoreData(isAdminLoggedIn);
 
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [policy, setPolicy] = useState<PolicyKind | null>(null);
+  const closePolicy = useCallback(() => setPolicy(null), []);
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [selectedSeeAllCategory, setSelectedSeeAllCategory] = useState<Category | null>(null);
   const [order, setOrder] = useState<OrderDetails | null>(null);
@@ -298,7 +304,7 @@ export default function App() {
           ))}
         </div>
 
-        <BlogSection />
+        <BlogSection posts={settings.blogPosts} />
         <AboutSection />
       </main>
 
@@ -309,6 +315,11 @@ export default function App() {
         phone={settings.phone}
         whatsapp={settings.whatsapp}
         email={settings.email}
+        address={settings.address}
+        facebookUrl={settings.facebookUrl}
+        instagramUrl={settings.instagramUrl}
+        twitterUrl={settings.twitterUrl}
+        onOpenPolicy={setPolicy}
         hasFloatingBar={barVisible && pricedItems.length > 0}
       />
 
@@ -366,7 +377,10 @@ export default function App() {
         onInc={(key) => updateQuantity(key, 1)}
         onDec={(key) => updateQuantity(key, -1)}
         onRemove={removeItem}
-        onCheckout={() => setOverlay('checkout')}
+        onCheckout={() => {
+          trackInitiateCheckout(pricedItems, cartTotal(pricedItems));
+          setOverlay('checkout');
+        }}
         onEditItem={(p) => {
           setActiveProduct(p);
           setOverlay('product');
@@ -383,10 +397,22 @@ export default function App() {
         settings={settings}
         voucherCode={voucherCode}
         onPlaceOrder={handlePlaceOrder}
+        onOpenPolicy={setPolicy}
+      />
+
+      <PolicyModal
+        kind={policy}
+        onClose={closePolicy}
+        storeName={settings.name}
+        phone={settings.whatsapp || settings.phone}
+        email={settings.email}
+        freeShippingThreshold={settings.freeShippingThreshold}
       />
 
       <OrderConfirmation
         order={overlay === 'confirmation' ? order : null}
+        whatsapp={settings.whatsapp || settings.phone}
+        paymentMethods={settings.paymentMethods}
         onClose={() => {
           setOrder(null);
           setOverlay(null);
@@ -420,6 +446,7 @@ export default function App() {
         onEditOrder={editOrder}
         onDeleteOrder={removeOrder}
         onRefresh={refreshData}
+        onRefreshOrders={refreshOrders}
         onLogout={handleAdminLogout}
       />
       </Suspense>

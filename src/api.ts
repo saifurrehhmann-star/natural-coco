@@ -1,6 +1,7 @@
 import type {
   Category,
   Customer,
+  CustomerOrderSummary,
   HeroSlide,
   OrderDetails,
   OrderRequest,
@@ -55,6 +56,15 @@ function storageSet(key: string, value: string | null) {
 (function removeLegacyStorage() {
   for (const key of LEGACY_KEYS) storageSet(key, null);
 })();
+
+/** The last catalog this browser loaded, so returning visitors see products instantly. */
+export function cachedCatalog() {
+  return {
+    products: readCache<Product[]>(CACHE_KEYS.products),
+    categories: readCache<Category[]>(CACHE_KEYS.categories),
+    banners: readCache<HeroSlide[]>(CACHE_KEYS.banners),
+  };
+}
 
 function readCache<T>(key: string): T | null {
   const raw = storageGet(key);
@@ -178,7 +188,8 @@ export async function validateAdminSession(): Promise<boolean> {
 
 async function cachedList<T>(path: string, cacheKey: string, fallback: T[]): Promise<T[]> {
   try {
-    const data = await request<T[]>(path, { auth: 'none' });
+    // The admin's signed-in requests skip the few-seconds edge copy and always see the latest data.
+    const data = await request<T[]>(path, { auth: hasAdminToken() ? 'admin' : 'none' });
     if (Array.isArray(data)) {
       writeCache(cacheKey, data);
       return data;
@@ -206,7 +217,7 @@ export async function fetchBanners(): Promise<HeroSlide[]> {
 
 export async function fetchStoreSettings(): Promise<StoreSettings | null> {
   try {
-    const data = await request<StoreSettings>('/settings', { auth: 'none' });
+    const data = await request<StoreSettings>('/settings', { auth: hasAdminToken() ? 'admin' : 'none' });
     writeCache(CACHE_KEYS.settings, data);
     return data;
   } catch {
@@ -370,6 +381,41 @@ export async function fetchCustomerSession(): Promise<Customer | null | undefine
   }
 }
 
+/** The signed-in customer's own orders, newest first. */
+export async function fetchMyOrders(): Promise<CustomerOrderSummary[]> {
+  return request<CustomerOrderSummary[]>('/auth/customer-orders', { auth: 'customer' });
+}
+
+export async function updateMyProfile(updates: Pick<Partial<Customer>, 'name' | 'phone' | 'city' | 'address'>): Promise<Customer> {
+  const data = await request<{ customer: Customer }>('/auth/customer-profile', {
+    method: 'PUT',
+    auth: 'customer',
+    body: JSON.stringify(updates),
+  });
+  return data.customer;
+}
+
+/** Changes the customer's password; keeps this browser signed in with the new session. */
+export async function changeMyPassword(currentPassword: string, newPassword: string): Promise<string> {
+  const data = await request<{ token: string; message: string }>('/auth/customer-password', {
+    method: 'PUT',
+    auth: 'customer',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  setCustomerToken(data.token);
+  return data.message;
+}
+
+/** Changes the admin's password; keeps this browser signed in with the new session. */
+export async function changeAdminPassword(currentPassword: string, newPassword: string): Promise<string> {
+  const data = await request<{ token: string; message: string }>('/auth/admin-password', {
+    method: 'PUT',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  storageSet(ADMIN_TOKEN_KEY, data.token);
+  return data.message;
+}
+
 // ---------------------------------------------------------------------------
 // Password reset
 // ---------------------------------------------------------------------------
@@ -413,7 +459,13 @@ export async function verifyOtpAndResetPassword(
 // ---------------------------------------------------------------------------
 
 export async function updateStoreSettings(settings: Partial<StoreSettings>): Promise<StoreSettings> {
-  const payload = 'logo' in settings ? { ...settings, logo: (await persistImage(settings.logo)) || settings.logo } : settings;
+  const payload: Partial<StoreSettings> = 'logo' in settings ? { ...settings, logo: (await persistImage(settings.logo)) || settings.logo } : { ...settings };
+  // Blog pictures are uploaded one by one first, so the settings request itself stays small.
+  if (payload.blogPosts) {
+    payload.blogPosts = await Promise.all(
+      payload.blogPosts.map(async (post) => ({ ...post, image: (await persistImage(post.image)) || post.image }))
+    );
+  }
   const data = await request<StoreSettings>('/settings', { method: 'PUT', body: JSON.stringify(payload) });
   writeCache(CACHE_KEYS.settings, data);
   return data;

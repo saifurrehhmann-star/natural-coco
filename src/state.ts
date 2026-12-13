@@ -17,6 +17,7 @@ import { INITIAL_HERO_SLIDES } from './seedData';
 import { DEFAULT_PAYMENT_METHODS } from './paymentMethods';
 import { cartKey, isKarachiLocation } from './pricing';
 import {
+  cachedCatalog,
   fetchProducts,
   createProduct,
   updateProduct,
@@ -354,10 +355,12 @@ function announceOrderUpdate(ref: string, stage: OrderStage) {
  * the admin panel never shows a change that was not saved.
  */
 export function useStoreData(isAdmin: boolean) {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
+  // Start from the catalog this browser saw last time (shown instantly), then refresh from the server.
+  const [cached] = useState(cachedCatalog);
+  const [products, setProducts] = useState<Product[]>(() => cached.products ?? []);
+  const [categories, setCategories] = useState<Category[]>(() => (cached.categories?.length ? cached.categories : CATEGORIES));
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [banners, setBanners] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
+  const [banners, setBanners] = useState<HeroSlide[]>(() => (cached.banners?.length ? cached.banners : INITIAL_HERO_SLIDES));
   const [orders, setOrders] = useState<OrderDetails[]>([]);
   const [settings, setSettings] = useState<StoreSettings>(() => {
     if (typeof window !== 'undefined') {
@@ -422,6 +425,16 @@ export function useStoreData(isAdmin: boolean) {
   useEffect(() => {
     refreshData();
   }, [refreshData, isAdmin]);
+
+  /** Re-reads only the orders (the admin panel checks for new orders in the background). */
+  const refreshOrders = useCallback(async () => {
+    if (!isAdminRef.current) return;
+    try {
+      setOrders(await fetchOrders());
+    } catch (err) {
+      console.warn('Could not refresh orders:', err);
+    }
+  }, []);
 
   // ---- Products ----
   const addProduct = useCallback(async (p: Partial<Product>) => {
@@ -531,6 +544,7 @@ export function useStoreData(isAdmin: boolean) {
     settings,
     loading,
     refreshData,
+    refreshOrders,
     addProduct,
     editProduct,
     removeProduct,

@@ -1,5 +1,7 @@
 import { Phone, Mail, MessageCircle, Facebook, Instagram, Twitter, MapPin } from 'lucide-react';
 import { BRAND, NAV_LINKS, DELIVERY_CITIES } from '@/data';
+import { whatsappLink } from '@/utils/format';
+import { trackContact } from '@/utils/analytics';
 
 interface FooterProps {
   logo?: string;
@@ -9,13 +11,28 @@ interface FooterProps {
   phone?: string;
   whatsapp?: string;
   email?: string;
+  address?: string;
+  /** Social links from Website Settings; an empty link hides its icon. */
+  facebookUrl?: string;
+  instagramUrl?: string;
+  twitterUrl?: string;
+  onOpenPolicy?: (kind: 'privacy' | 'terms') => void;
   hasFloatingBar?: boolean;
 }
 
-export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, hasFloatingBar }: FooterProps = {}) {
+export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, address, facebookUrl, instagramUrl, twitterUrl, onOpenPolicy, hasFloatingBar }: FooterProps = {}) {
   const contactPhone = phone || BRAND.phone;
   const contactWhatsapp = whatsapp || phone || BRAND.whatsapp;
   const contactEmail = email || BRAND.email;
+  const socialLinks = [
+    { Icon: Facebook, label: 'Facebook', href: facebookUrl },
+    { Icon: Instagram, label: 'Instagram', href: instagramUrl },
+    { Icon: Twitter, label: 'Twitter', href: twitterUrl },
+  ].filter((link) => !!link.href?.trim());
+  const openPolicy = (kind: 'privacy' | 'terms') => (e: React.MouseEvent) => {
+    e.preventDefault();
+    onOpenPolicy?.(kind);
+  };
   return (
     <footer
       id="contact"
@@ -36,22 +53,20 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
               </span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-cream-200/90 font-medium">{brandAbout || BRAND.about}</p>
-            <div className="mt-4 flex justify-center gap-2 sm:justify-start">
-              {[
-                { Icon: Facebook, label: 'Facebook' },
-                { Icon: Instagram, label: 'Instagram' },
-                { Icon: Twitter, label: 'Twitter' },
-              ].map(({ Icon, label }) => (
+            {socialLinks.length > 0 && <div className="mt-4 flex justify-center gap-2 sm:justify-start">
+              {socialLinks.map(({ Icon, label, href }) => (
                 <a
                   key={label}
-                  href="#"
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
                   aria-label={label}
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-palm-800 text-cream-200 transition hover:bg-palm-700 hover:text-white"
                 >
                   <Icon size={18} />
                 </a>
               ))}
-            </div>
+            </div>}
           </div>
 
           {/* quick links */}
@@ -67,8 +82,8 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
                   </a>
                 </li>
               ))}
-              <li><a href="#" className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">Privacy Policy</a></li>
-              <li><a href="#" className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">Terms of Service</a></li>
+              <li><a href="#privacy" onClick={openPolicy('privacy')} className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">Privacy Policy</a></li>
+              <li><a href="#terms" onClick={openPolicy('terms')} className="inline-block py-0.5 text-cream-200/80 transition hover:text-white">Terms of Service</a></li>
             </ul>
           </div>
 
@@ -79,12 +94,12 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
             </h3>
             <ul className="mt-3 space-y-3 text-sm">
               <li>
-                <a href={`tel:${contactPhone.replace(/[^0-9+]/g, '')}`} className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
+                <a href={`tel:${contactPhone.replace(/[^0-9+]/g, '')}`} onClick={() => trackContact('phone')} className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
                   <Phone size={16} className="text-cream-300 shrink-0" /> <span>{contactPhone}</span>
                 </a>
               </li>
               <li>
-                <a href={`https://wa.me/${contactWhatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
+                <a href={whatsappLink(contactWhatsapp)} target="_blank" rel="noreferrer" onClick={() => trackContact('whatsapp')} className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
                   <MessageCircle size={16} className="text-cream-300 shrink-0" /> <span>WhatsApp: {contactWhatsapp}</span>
                 </a>
               </li>
@@ -94,7 +109,7 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ha
                 </a>
               </li>
               <li className="flex items-center justify-center gap-2 text-cream-200/80 sm:justify-start">
-                <MapPin size={16} className="text-cream-300 shrink-0" /> <span>Karachi, Pakistan</span>
+                <MapPin size={16} className="text-cream-300 shrink-0" /> <span>{address?.trim() || 'Karachi, Pakistan'}</span>
               </li>
             </ul>
           </div>

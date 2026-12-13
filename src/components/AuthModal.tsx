@@ -21,6 +21,7 @@ import { cn } from '@/utils/cn';
 import type { Customer } from '@/types';
 import { loginAdmin, loginCustomer, registerCustomer, requestPasswordResetOtp, verifyOtpAndResetPassword } from '@/api';
 import { DELIVERY_CITIES } from '@/data';
+import { CustomerAccountPanel } from './CustomerAccountPanel';
 
 interface Props {
   open: boolean;
@@ -609,44 +610,12 @@ export function AuthModal({
                 </div>
               ) : customerUser && activeTab === 'customer' ? (
                 /* If already signed in as Customer */
-                <div className="text-center py-4 space-y-4">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-palm-100 text-palm-800">
-                    <User size={30} className="text-palm-700" />
-                  </div>
-                  <div>
-                    <h3 className="font-display text-lg font-extrabold text-palm-900">
-                      Signed in as {customerUser.name}
-                    </h3>
-                    <p className="mt-1 text-xs text-palm-600">
-                      {customerUser.email} · {customerUser.phone}
-                    </p>
-                    {customerUser.city && (
-                      <p className="text-[11px] text-palm-500 mt-0.5">{customerUser.city}</p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="btn-primary py-3 text-xs font-bold w-full cursor-pointer"
-                    >
-                      Continue Shopping
-                    </button>
-                    {onCustomerLogout && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onCustomerLogout();
-                          onClose();
-                        }}
-                        className="btn-ghost py-2.5 text-xs font-bold text-coral-600 hover:text-coral-700 w-full flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <LogOut size={15} /> Sign Out of Account
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <CustomerAccountPanel
+                  customer={customerUser}
+                  onClose={onClose}
+                  onLogout={onCustomerLogout}
+                  onProfileSaved={(updated) => onCustomerLogin?.(updated)}
+                />
               ) : (
                 <>
                   {/* Top Switcher: Customer vs Admin */}

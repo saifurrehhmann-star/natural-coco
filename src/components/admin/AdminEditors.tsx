@@ -1,8 +1,10 @@
 import type React from 'react';
 import { useRef, useState } from 'react';
 import { FolderTree, ShoppingBag, Plus, Trash2, Edit2, CheckCircle2, Save, X, Sparkles, Upload, Image as ImageIcon, AlertCircle, ArrowUp, ArrowDown, Receipt, UserPlus, Lock } from 'lucide-react';
-import type { Product, Category, HeroSlide, OrderDetails, OrderStage, Customer } from '@/types';
+import type { Product, Category, HeroSlide, OrderDetails, OrderStage, Customer, VariationGroup } from '@/types';
 import { DELIVERY_CITIES } from '@/data';
+import { VariationsEditor } from './VariationsEditor';
+import { cleanVariations, variationsError } from './variations';
 import { rs } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { CategoryIcon, CATEGORY_ICON_OPTIONS, getCategoryIconMeta, POPULAR_CATEGORY_EMOJIS, isCustomImageIcon, isPresetIcon } from '@/utils/icons';
@@ -360,6 +362,7 @@ export function ProductEditorModal({
   const [description, setDescription] = useState(product?.description || '');
   const [howToUse, setHowToUse] = useState(product?.howToUse || '');
     const [inStock, setInStock] = useState(product?.inStock !== false);
+  const [variations, setVariations] = useState<VariationGroup[]>(product?.variations || []);
 
   const [benefits, setBenefits] = useState<string[]>(product?.benefits ? product.benefits : []);
   const [newBenefitText, setNewBenefitText] = useState('');
@@ -427,6 +430,11 @@ export function ProductEditorModal({
       setFormError('Please upload a product picture from your computer/phone or enter an image URL');
       return;
     }
+    const optionsProblem = variationsError(variations);
+    if (optionsProblem) {
+      setFormError(optionsProblem);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -447,6 +455,7 @@ export function ProductEditorModal({
       cityVisibility: 'karachi_only',
       allowedCityIds: undefined,
       inStock,
+      variations: cleanVariations(variations),
     });
     } catch (err) {
       setFormError((err as Error)?.message || 'Could not save the product. Please try again.');
@@ -570,7 +579,7 @@ export function ProductEditorModal({
           <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-palm-500">
-                2. City Visibility & Availability
+                2. Availability &amp; Options
               </h3>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -582,7 +591,7 @@ export function ProductEditorModal({
                 <span className="text-xs font-bold text-palm-800">In Stock</span>
               </label>
             </div>
-
+            <VariationsEditor value={variations} onChange={setVariations} />
           </div>
 
           <div className="rounded-3xl border border-palm-200 bg-white p-4 sm:p-5 space-y-4 shadow-soft">

@@ -1,5 +1,6 @@
 import type { AdminDashboardContext } from './AdminContext';
 import type { PaymentMethodSetting } from '@/types';
+import { AdminContactSettings, AdminPasswordSettings } from './AdminStoreExtras';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminSettings({ context }: AdminPanelProps) {
@@ -224,6 +225,8 @@ export function AdminSettings({ context }: AdminPanelProps) {
                 </div>
               </div>
 
+              <AdminContactSettings settings={context.settings} onSaveSettings={context.onSaveSettings} showToast={showToast} />
+
               <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
                   <div><h3 className="font-display text-base font-extrabold text-palm-900">Payment &amp; Delivery Methods</h3><p className="text-xs text-palm-500">Edit the options customers see at checkout. Save to publish.</p></div>
@@ -250,6 +253,8 @@ export function AdminSettings({ context }: AdminPanelProps) {
                   </div>
                 ))}
               </section>
+
+              <AdminPasswordSettings showToast={showToast} />
 
               {/* SECTION: ANALYTICS & TRACKING JUMP CARD */}
               <div className="rounded-3xl border border-palm-200/80 bg-gradient-to-r from-palm-900 via-palm-800 to-palm-950 p-4 sm:p-6 text-white shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">

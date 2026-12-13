@@ -19,6 +19,11 @@ const settingsSchema = new Schema<StoreSettings>(
     tiktokPixelId: String,
     customHeadScript: String,
     trackingEnabled: { type: Boolean, default: true },
+    facebookUrl: { type: String, default: '' },
+    instagramUrl: { type: String, default: '' },
+    twitterUrl: { type: String, default: '' },
+    orderNotifyEmail: { type: String, default: '' },
+    blogPosts: { type: [Schema.Types.Mixed], default: [] },
   },
   { timestamps: true }
 );

@@ -11,9 +11,11 @@ import {
   Receipt,
   Store,
   Download,
+  MessageCircle,
 } from 'lucide-react';
-import type { OrderDetails, OrderStage } from '@/types';
-import { rs } from '@/utils/format';
+import type { OrderDetails, OrderStage, PaymentMethodSetting } from '@/types';
+import { rs, whatsappLink } from '@/utils/format';
+import { trackContact } from '@/utils/analytics';
 import { cn } from '@/utils/cn';
 import { OrderReceiptModal } from './OrderReceiptModal';
 import { trackOrder } from '@/api';
@@ -22,9 +24,13 @@ import { cartItemLineTotal } from '@/pricing';
 interface Props {
   order: OrderDetails | null;
   onClose: () => void;
+  /** Store WhatsApp number, for sending the advance-payment screenshot. */
+  whatsapp?: string;
+  /** Checkout payment options, for showing the bank details of the chosen one. */
+  paymentMethods?: PaymentMethodSetting[];
 }
 
-export function OrderConfirmation({ order, onClose }: Props) {
+export function OrderConfirmation({ order, onClose, whatsapp, paymentMethods }: Props) {
   const [stage, setStage] = useState<OrderStage>(order?.stage || 'placed');
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<OrderDetails | null>(order);
@@ -251,11 +257,32 @@ export function OrderConfirmation({ order, onClose }: Props) {
             <p className="mt-2 text-center text-xs text-palm-500">
               Payment: {order.paymentMethod} · Placed {order.placedAt}
             </p>
-            {isBykeaPending && (
-              <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-center text-[11px] font-semibold text-amber-900">
-                Advance Payment will be needed · Delivery charges will be communicated with Order Confirmation.
-              </p>
-            )}
+            {isBykeaPending && (() => {
+              const method = paymentMethods?.find((m) => m.id === (order.paymentMethodId || 'bykea'));
+              const message = `Assalam o Alaikum! I placed order ${order.ref} (total ${rs(order.total)}). Here is my advance payment screenshot.`;
+              return (
+                <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2.5 text-center text-[11px] font-semibold text-amber-900">
+                  <p>Advance Payment will be needed · Delivery charges will be communicated with Order Confirmation.</p>
+                  {!!method?.extraDetails?.length && (
+                    <div className="mt-2 border-t border-amber-200/80 pt-2">
+                      <p className="font-extrabold">{method.extraTitle || 'Bank Details:'}</p>
+                      {method.extraDetails.map((line) => <p key={line} className="font-medium">{line}</p>)}
+                    </div>
+                  )}
+                  {whatsapp && (
+                    <a
+                      href={whatsappLink(whatsapp, message)}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => trackContact('whatsapp')}
+                      className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-full bg-palm-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-palm-800"
+                    >
+                      <MessageCircle size={14} /> Send Payment Screenshot on WhatsApp
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="mt-5 pb-safe flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3">

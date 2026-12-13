@@ -17,9 +17,10 @@ interface Props {
   voucherCode?: string | null;
   /** Sends the order to the server; rejects with a readable message when it fails. */
   onPlaceOrder: (order: OrderRequest) => Promise<void>;
+  onOpenPolicy?: (kind: 'privacy' | 'terms') => void;
 }
 
-export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, voucherCode, onPlaceOrder }: Props) {
+export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, voucherCode, onPlaceOrder, onOpenPolicy }: Props) {
   const [address, setAddress] = useState(customerUser?.address || '');
   const [name, setName] = useState(customerUser?.name || '');
   const [phone, setPhone] = useState(customerUser?.phone || location.phone || '');
@@ -289,7 +290,10 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
           </div>
 
           <p className="mt-4 text-center text-[11px] text-palm-400">
-            By placing your order you agree to our Terms &amp; Privacy Policy.
+            By placing your order you agree to our{' '}
+            <button type="button" onClick={() => onOpenPolicy?.('terms')} className="underline underline-offset-2 hover:text-palm-600">Terms</button>
+            {' '}&amp;{' '}
+            <button type="button" onClick={() => onOpenPolicy?.('privacy')} className="underline underline-offset-2 hover:text-palm-600">Privacy Policy</button>.
           </p>
         </div>
 

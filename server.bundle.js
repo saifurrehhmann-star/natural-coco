@@ -957,7 +957,12 @@ var settingsSchema = new Schema8(
     metaPixelId: String,
     tiktokPixelId: String,
     customHeadScript: String,
-    trackingEnabled: { type: Boolean, default: true }
+    trackingEnabled: { type: Boolean, default: true },
+    facebookUrl: { type: String, default: "" },
+    instagramUrl: { type: String, default: "" },
+    twitterUrl: { type: String, default: "" },
+    orderNotifyEmail: { type: String, default: "" },
+    blogPosts: { type: [Schema8.Types.Mixed], default: [] }
   },
   { timestamps: true }
 );
@@ -1024,6 +1029,13 @@ app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
+  next();
+});
+var EDGE_CACHED_PATHS = /* @__PURE__ */ new Set(["/products", "/categories", "/banners", "/settings"]);
+app.use("/api", (req, res, next) => {
+  if (req.method === "GET" && EDGE_CACHED_PATHS.has(req.path) && !req.get("authorization")) {
+    res.setHeader("Vercel-CDN-Cache-Control", "max-age=10, stale-while-revalidate=86400");
+  }
   next();
 });
 app.use("/uploads", express.static(path.join(__dirname, "public", "uploads"), { maxAge: "1y", immutable: true }));
@@ -1261,6 +1273,7 @@ app.use("/api", async (_req, res, next) => {
     next();
   } catch (error) {
     console.error("API database initialization failed:", error);
+    res.removeHeader("Vercel-CDN-Cache-Control");
     res.status(503).json({ error: "Database connection unavailable. Please try again shortly." });
   }
 });
@@ -1379,14 +1392,38 @@ function sanitizePaymentMethods(value) {
     };
   });
 }
-app.get("/api/settings", async (_req, res) => {
+app.get("/api/settings", async (req, res) => {
   let settings = await Settings_default.findOne().select("-_id -__v -createdAt -updatedAt").lean();
   if (!settings) {
     const created = await Settings_default.create(DEFAULT_SETTINGS);
     settings = created.toObject();
   }
-  res.json(withSettingDefaults(settings));
+  const result = withSettingDefaults(settings);
+  const isAdmin = req.get("authorization") ? !!await findAdminForRequest(req) : false;
+  if (!isAdmin) delete result.orderNotifyEmail;
+  res.json(result);
 });
+async function sanitizeBlogPosts(value) {
+  if (!Array.isArray(value)) throw new HttpError(400, "Blog posts must be a list.");
+  const posts = [];
+  for (const [index, raw] of value.slice(0, 30).entries()) {
+    const post = raw && typeof raw === "object" ? raw : {};
+    const title = text(post.title, 160);
+    if (!title) throw new HttpError(400, `Blog post #${index + 1}: please add a title.`);
+    const image = await saveImageDataUrl(text(post.image, 2e7));
+    if (!image) throw new HttpError(400, `Blog post "${title}": please add a picture.`);
+    posts.push({
+      id: text(post.id, 60) || `post-${Date.now()}-${index}`,
+      title,
+      excerpt: text(post.excerpt, 400),
+      image,
+      category: text(post.category, 60) || "Wellness",
+      readTime: text(post.readTime, 30) || "3 min read",
+      content: Array.isArray(post.content) ? post.content.map((paragraph) => text(paragraph, 4e3)).filter(Boolean).slice(0, 40) : []
+    });
+  }
+  return posts;
+}
 app.put("/api/settings", requireAdmin, async (req, res) => {
   const body = bodyOf(req);
   const updates = {};
@@ -1405,6 +1442,22 @@ app.put("/api/settings", requireAdmin, async (req, res) => {
     updates.freeShippingThreshold = threshold;
   }
   if ("paymentMethods" in body) updates.paymentMethods = sanitizePaymentMethods(body.paymentMethods);
+  for (const field of ["facebookUrl", "instagramUrl", "twitterUrl"]) {
+    if (!(field in body)) continue;
+    const url = text(body[field], 300);
+    if (url && !/^https?:\/\/\S+$/i.test(url)) {
+      return res.status(400).json({ error: "Social media links must be full links starting with https://" });
+    }
+    updates[field] = url;
+  }
+  if ("orderNotifyEmail" in body) {
+    const email = text(body.orderNotifyEmail, 200).toLowerCase();
+    if (email && !isValidEmail(email)) {
+      return res.status(400).json({ error: "Please enter a valid email address for new-order notifications." });
+    }
+    updates.orderNotifyEmail = email;
+  }
+  if ("blogPosts" in body) updates.blogPosts = await sanitizeBlogPosts(body.blogPosts);
   const settings = await Settings_default.findOneAndUpdate(
     {},
     { $set: updates },
@@ -1499,6 +1552,28 @@ var PRODUCT_FIELDS = [
   "variations"
 ];
 var CITY_IDS = new Set(CITIES.map((city) => city.id));
+function sanitizeVariations(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 10).flatMap((raw, gi) => {
+    const group = raw && typeof raw === "object" ? raw : {};
+    const name = text(group.name, 60);
+    const options = (Array.isArray(group.options) ? group.options : []).slice(0, 30).flatMap((rawOption, oi) => {
+      const option = rawOption && typeof rawOption === "object" ? rawOption : {};
+      const label = text(option.label, 80);
+      if (!label) return [];
+      const priceDelta = Math.max(0, Math.round(Number(option.priceDelta) || 0));
+      return [{ id: text(option.id, 60) || `o${gi}-${oi}`, label, priceDelta }];
+    });
+    if (!name || options.length === 0) return [];
+    return [{
+      id: text(group.id, 60) || `g${gi}`,
+      name,
+      type: group.type === "multi" ? "multi" : "single",
+      required: group.required === true,
+      options
+    }];
+  });
+}
 async function sanitizeProduct(body) {
   const fields = pick(body, PRODUCT_FIELDS);
   const result = {};
@@ -1541,7 +1616,7 @@ async function sanitizeProduct(body) {
         result.inStock = value !== false;
         break;
       case "variations":
-        result.variations = Array.isArray(value) ? value : [];
+        result.variations = sanitizeVariations(value);
         break;
       default:
         result[key] = text(value, 300);
@@ -1759,6 +1834,7 @@ app.post("/api/orders", async (req, res) => {
   const { _id, __v, ...response } = saved.toObject();
   void _id;
   void __v;
+  await notifyNewOrder(response, settings, method);
   return res.status(201).json(response);
 });
 var ORDER_EDIT_FIELDS = ["stage", "phone", "address", "paymentMethod", "paymentStatus", "notes", "customerName"];
@@ -1929,20 +2005,183 @@ app.get("/api/auth/customer-session", async (req, res) => {
   if (!customer) return res.status(401).json({ valid: false, error: "Please sign in again." });
   return res.json({ valid: true, customer: publicCustomer(customer) });
 });
-async function sendVerificationEmail(toEmail, otpCode) {
-  const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
-  const smtpPort = Number(process.env.SMTP_PORT) || 587;
+async function requireCustomer(req, res, next) {
+  const customer = await findCustomerForRequest(req);
+  if (!customer) return res.status(401).json({ error: "Please sign in again." });
+  res.locals.customer = customer;
+  return next();
+}
+app.get("/api/auth/customer-orders", requireCustomer, async (_req, res) => {
+  const customer = res.locals.customer;
+  const orders = await Order_default.find({ $or: [{ customerId: customer.id }, { customerEmail: customer.email }] }).select("ref placedAt stage total deliveryFee paymentMethod paymentMethodId paymentStatus eta items.name items.quantity").sort({ createdAt: -1 }).limit(50).lean();
+  return res.json(
+    orders.map(({ _id, ...order }) => {
+      void _id;
+      return {
+        ...order,
+        stage: order.stage || "placed",
+        items: (order.items || []).map(({ name, quantity }) => ({ name, quantity }))
+      };
+    })
+  );
+});
+app.put("/api/auth/customer-profile", requireCustomer, async (req, res) => {
+  const customer = res.locals.customer;
+  const body = bodyOf(req);
+  const $set = {};
+  if ("name" in body) {
+    $set.name = text(body.name, 100);
+    if (!$set.name) return res.status(400).json({ error: "Please enter your full name." });
+  }
+  if ("phone" in body) {
+    const phone = text(body.phone, 30);
+    if (!isValidPhone(phone)) return res.status(400).json({ error: "Please provide a valid mobile number (e.g. 03XX XXX XXXX)." });
+    $set.phone = phone;
+  }
+  if ("city" in body) $set.city = text(body.city, 60);
+  if ("address" in body) $set.address = text(body.address, 600);
+  const updated = await Customer_default.findOneAndUpdate({ id: customer.id }, { $set }, { returnDocument: "after", runValidators: true }).select(CUSTOMER_PUBLIC_FIELDS).lean();
+  return res.json({ success: true, customer: updated });
+});
+app.put("/api/auth/customer-password", requireCustomer, async (req, res) => {
+  const customer = res.locals.customer;
+  const limitKey = `customer-password:${customer.id}`;
+  if (await isRateLimited(limitKey, 10)) {
+    return res.status(429).json({ error: "Too many attempts. Please try again in 15 minutes." });
+  }
+  const body = bodyOf(req);
+  const current = typeof body.currentPassword === "string" ? body.currentPassword.trim() : "";
+  const next = typeof body.newPassword === "string" ? body.newPassword.trim() : "";
+  const full = await Customer_default.findOne({ id: customer.id }).select("+passwordHash").lean();
+  if (!full || !current || !await bcrypt.compare(current, full.passwordHash)) {
+    await recordHit(limitKey, 15 * 60 * 1e3);
+    return res.status(400).json({ error: "Your current password is not correct." });
+  }
+  if (next.length < MIN_CUSTOMER_PASSWORD) {
+    return res.status(400).json({ error: `New password must be at least ${MIN_CUSTOMER_PASSWORD} characters.` });
+  }
+  const updated = await Customer_default.findOneAndUpdate(
+    { id: customer.id },
+    { $set: { passwordHash: await bcrypt.hash(next, 12) }, $inc: { tokenVersion: 1 } },
+    { returnDocument: "after" }
+  ).lean();
+  await clearHits(limitKey);
+  return res.json({ success: true, token: issueCustomerToken(updated), message: "Your password has been changed." });
+});
+app.put("/api/auth/admin-password", requireAdmin, async (req, res) => {
+  const admin = res.locals.admin;
+  const limitKey = `admin-password:${admin.id}`;
+  if (await isRateLimited(limitKey, 10)) {
+    return res.status(429).json({ error: "Too many attempts. Please try again in 15 minutes." });
+  }
+  const body = bodyOf(req);
+  const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
+  const next = typeof body.newPassword === "string" ? body.newPassword : "";
+  const full = await Admin_default.findOne({ id: admin.id }).select("+passwordHash").lean();
+  if (!full || !current || !await bcrypt.compare(current, full.passwordHash)) {
+    await recordHit(limitKey, 15 * 60 * 1e3);
+    return res.status(400).json({ error: "Your current password is not correct." });
+  }
+  if (next.length < MIN_ADMIN_PASSWORD) {
+    return res.status(400).json({ error: `New password must be at least ${MIN_ADMIN_PASSWORD} characters.` });
+  }
+  if (next === current) return res.status(400).json({ error: "Please choose a password different from the current one." });
+  const updated = await Admin_default.findOneAndUpdate(
+    { id: admin.id },
+    { $set: { passwordHash: await bcrypt.hash(next, 12) }, $inc: { tokenVersion: 1 } },
+    { returnDocument: "after" }
+  ).lean();
+  await clearHits(limitKey);
+  return res.json({ success: true, token: issueAdminToken(updated), message: "Admin password changed." });
+});
+function smtpConfigured() {
+  return !!(process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+function mailTransport() {
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
   if (!smtpUser || !smtpPass) throw new Error("SMTP credentials are not configured.");
-  const transporter = nodemailer.createTransport({
-    host: smtpHost,
+  const smtpPort = Number(process.env.SMTP_PORT) || 587;
+  return nodemailer.createTransport({
+    host: process.env.SMTP_HOST || "smtp.gmail.com",
     port: smtpPort,
     secure: smtpPort === 465,
     auth: { user: smtpUser, pass: smtpPass }
   });
-  await transporter.sendMail({
-    from: `"Natura Coco Fresh" <${smtpUser}>`,
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+var rupees = (amount) => `Rs. ${Math.round(amount || 0).toLocaleString("en-PK")}`;
+function orderEmailHtml(order, heading, intro, extra = "") {
+  const row = (label, value, bold = false) => `<tr><td style="padding:4px 0;color:#4a5568">${label}</td><td style="padding:4px 0;text-align:right;color:#1a4d2e;${bold ? "font-weight:bold" : ""}">${value}</td></tr>`;
+  const items = order.items.map((item) => {
+    const options = item.variations?.length ? ` (${item.variations.map((v) => escapeHtml(v.label)).join(", ")})` : "";
+    return row(`${item.quantity} \xD7 ${escapeHtml(item.name)}${options}`, rupees(cartItemLineTotal(item)));
+  }).join("");
+  const fee = order.deliveryFee > 0 ? rupees(order.deliveryFee) : order.paymentMethodId === "bykea" ? "Confirmed after order" : "Free";
+  return `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#faf9f6">
+      <h2 style="color:#1a4d2e;margin:0 0 6px">${escapeHtml(heading)}</h2>
+      <p style="color:#4a5568;font-size:14px;margin:0 0 16px">${intro}</p>
+      <p style="font-size:14px;color:#1a4d2e;margin:0 0 12px"><strong>Order ${escapeHtml(order.ref)}</strong> \xB7 ${escapeHtml(order.placedAt)}</p>
+      <table style="width:100%;font-size:14px;border-collapse:collapse">
+        ${items}
+        <tr><td colspan="2" style="border-top:1px solid #e2e8f0"></td></tr>
+        ${order.discount ? row("Discount", "- " + rupees(order.discount)) : ""}
+        ${row("GST", rupees(order.tax))}
+        ${row("Delivery", fee)}
+        ${row("Total", rupees(order.total), true)}
+      </table>
+      <p style="font-size:14px;color:#1a4d2e;margin:16px 0 4px"><strong>Customer:</strong> ${escapeHtml(order.customerName)} \xB7 ${escapeHtml(order.phone)}</p>
+      <p style="font-size:14px;color:#1a4d2e;margin:0 0 4px"><strong>${order.mode === "pickup" ? "Pickup" : "Address"}:</strong> ${escapeHtml(order.address)}</p>
+      <p style="font-size:14px;color:#1a4d2e;margin:0 0 4px"><strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} \u2014 ${escapeHtml(order.paymentStatus)}</p>
+      ${order.notes ? `<p style="font-size:14px;color:#1a4d2e;margin:0 0 4px"><strong>Notes:</strong> ${escapeHtml(order.notes)}</p>` : ""}
+      ${extra}
+    </div>`;
+}
+async function notifyNewOrder(order, settings, method) {
+  if (!smtpConfigured()) return;
+  try {
+    const transport = mailTransport();
+    const from = `"Natura Coco" <${process.env.SMTP_USER}>`;
+    const storeInbox = settings.orderNotifyEmail || process.env.SMTP_USER;
+    const jobs = [
+      transport.sendMail({
+        from,
+        to: storeInbox,
+        subject: `New order ${order.ref} \u2014 ${rupees(order.total)} (${order.customerName})`,
+        html: orderEmailHtml(order, "New order received", "A customer just placed this order on the website. Open the admin panel to process it.")
+      })
+    ];
+    if (order.customerEmail) {
+      const whatsapp = digitsOf(settings.whatsapp || settings.phone).replace(/^0/, "92");
+      const advance = method.id === "bykea" ? `<div style="margin-top:16px;padding:12px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;font-size:13px;color:#78350f">
+               <strong>Advance payment needed.</strong> Please pay the order total online and send the payment screenshot on WhatsApp${whatsapp ? ` (+${whatsapp})` : ""} with your order number.
+               ${method.extraDetails?.length ? `<br><br><strong>${escapeHtml(method.extraTitle || "Bank Details:")}</strong><br>${method.extraDetails.map(escapeHtml).join("<br>")}` : ""}
+             </div>` : "";
+      jobs.push(
+        transport.sendMail({
+          from,
+          to: order.customerEmail,
+          subject: `Your Natura Coco order ${order.ref}`,
+          html: orderEmailHtml(order, "Thank you for your order!", "We have received your order and will confirm it shortly.", advance)
+        })
+      );
+    }
+    const outcome = await Promise.race([
+      Promise.allSettled(jobs),
+      new Promise((resolve) => setTimeout(() => resolve("timeout"), 8e3))
+    ]);
+    if (outcome === "timeout") console.warn(`Order ${order.ref}: notification email is taking too long, continuing.`);
+    else outcome.forEach((r) => r.status === "rejected" && console.error(`Order ${order.ref}: email failed:`, r.reason));
+  } catch (error) {
+    console.error(`Order ${order.ref}: could not send notification emails:`, error);
+  }
+}
+async function sendVerificationEmail(toEmail, otpCode) {
+  await mailTransport().sendMail({
+    from: `"Natura Coco Fresh" <${process.env.SMTP_USER}>`,
     to: toEmail,
     subject: "Your Natura Coco Password Reset Verification Code",
     html: `
@@ -2049,6 +2288,7 @@ app.use("/api", (_req, res) => {
 });
 app.use((err, _req, res, next) => {
   if (res.headersSent) return next(err);
+  res.removeHeader("Vercel-CDN-Cache-Control");
   const error = err;
   if (err instanceof HttpError || err instanceof ImageUploadError) {
     return res.status(err.status).json({ error: err.message });

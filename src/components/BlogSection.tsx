@@ -3,7 +3,9 @@ import { ArrowRight, Clock, X } from 'lucide-react';
 import { BLOG_POSTS } from '@/data';
 import type { BlogPost } from '@/types';
 
-export function BlogSection() {
+/** Shows the admin's blog posts, or the built-in ones until the admin adds their own. */
+export function BlogSection({ posts }: { posts?: BlogPost[] } = {}) {
+  const blogPosts = posts?.length ? posts : BLOG_POSTS;
   const [openPost, setOpenPost] = useState<BlogPost | null>(null);
 
   return (
@@ -26,7 +28,7 @@ export function BlogSection() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-        {BLOG_POSTS.map((post, i) => (
+        {blogPosts.map((post, i) => (
           <article
             key={post.id}
             role="button"

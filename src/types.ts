@@ -221,6 +221,28 @@ export interface StoreSettings {
   tiktokPixelId?: string;
   customHeadScript?: string;
   trackingEnabled?: boolean;
+  // Social links shown in the footer (an empty link hides its icon)
+  facebookUrl?: string;
+  instagramUrl?: string;
+  twitterUrl?: string;
+  /** Where new-order emails go. Empty: the store's sending (SMTP) account. */
+  orderNotifyEmail?: string;
+  /** Blog posts edited in the admin panel. Empty: the built-in posts are shown. */
+  blogPosts?: BlogPost[];
+}
+
+/** A customer's own order, as shown under "My Orders". */
+export interface CustomerOrderSummary {
+  ref: string;
+  placedAt: string;
+  stage: OrderStage;
+  total: number;
+  deliveryFee: number;
+  paymentMethod: string;
+  paymentMethodId?: string;
+  paymentStatus: string;
+  eta?: string;
+  items: { name: string; quantity: number }[];
 }
 
 export interface PaymentMethodSetting {
