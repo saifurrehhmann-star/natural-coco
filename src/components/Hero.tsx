@@ -7,7 +7,7 @@ import { cn } from '@/utils/cn';
 interface Props {
   variant: 'full' | 'split' | 'cards';
   slides?: HeroSlide[];
-  onCta: () => void;
+  onCta: (slide: HeroSlide) => void;
 }
 
 const toneBg: Record<HeroSlide['tone'], string> = {
@@ -194,7 +194,7 @@ function FullSlide({
 }: {
   slide: HeroSlide;
   active: boolean;
-  onCta: () => void;
+  onCta: (slide: HeroSlide) => void;
 }) {
   return (
     <div
@@ -235,7 +235,7 @@ function FullSlide({
               </span>
             )}
             <button
-              onClick={onCta}
+              onClick={() => onCta(slide)}
               className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap"
             >
               {slide.cta} <ArrowRight size={17} />
@@ -254,7 +254,7 @@ function SplitSlide({
 }: {
   slide: HeroSlide;
   active: boolean;
-  onCta: () => void;
+  onCta: (slide: HeroSlide) => void;
 }) {
   const imageFirst = slide.align === 'left';
   return (
@@ -306,7 +306,7 @@ function SplitSlide({
               {slide.price}
             </span>
           )}
-          <button onClick={onCta} className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap">
+          <button onClick={() => onCta(slide)} className="btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base whitespace-nowrap">
             {slide.cta} <ArrowRight size={17} />
           </button>
         </div>
@@ -315,7 +315,7 @@ function SplitSlide({
   );
 }
 
-function CardHero({ slides, onCta }: { slides: HeroSlide[]; onCta: () => void }) {
+function CardHero({ slides, onCta }: { slides: HeroSlide[]; onCta: (slide: HeroSlide) => void }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const scrollByCard = (dir: number) => {
     const el = scrollerRef.current;
@@ -375,7 +375,7 @@ function CardHero({ slides, onCta }: { slides: HeroSlide[]; onCta: () => void })
               <p className="mt-1 text-xs sm:text-sm text-palm-600 line-clamp-2">{s.subtitle}</p>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 {s.price ? <span className="text-base sm:text-lg font-extrabold text-coral-600">{s.price}</span> : <span />}
-                <button onClick={onCta} className="btn-primary px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+                <button onClick={() => onCta(s)} className="btn-primary px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
                   {s.cta}
                 </button>
               </div>

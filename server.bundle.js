@@ -790,6 +790,8 @@ var bannerSchema = new Schema4(
     subtitle: { type: String, required: true },
     price: { type: String, default: "" },
     cta: { type: String, required: true },
+    // Category the button scrolls to; empty: the top of the shop section.
+    ctaCategoryId: { type: String, default: "" },
     image: { type: String, required: true },
     align: {
       type: String,
@@ -1690,7 +1692,7 @@ app.delete("/api/products/:id", requireAdmin, async (req, res) => {
   if (!deleted) return res.status(404).json({ error: "Product not found." });
   return res.json({ success: true, id: req.params.id });
 });
-var BANNER_FIELDS = ["eyebrow", "title", "subtitle", "price", "cta", "image", "align", "tone"];
+var BANNER_FIELDS = ["eyebrow", "title", "subtitle", "price", "cta", "ctaCategoryId", "image", "align", "tone"];
 async function sanitizeBanner(body) {
   const fields = pick(body, BANNER_FIELDS);
   const result = {};
@@ -1698,7 +1700,10 @@ async function sanitizeBanner(body) {
     if (key === "image") result.image = await saveImageDataUrl(text(value, 2e7));
     else if (key === "align") result.align = value === "left" ? "left" : "right";
     else if (key === "tone") result.tone = ["palm", "cream", "coral"].includes(String(value)) ? value : "palm";
-    else result[key] = text(value, 300);
+    else if (key === "ctaCategoryId") {
+      const categoryId = text(value, 80);
+      result.ctaCategoryId = categoryId && await Category_default.exists({ id: categoryId }) ? categoryId : "";
+    } else result[key] = text(value, 300);
   }
   return result;
 }

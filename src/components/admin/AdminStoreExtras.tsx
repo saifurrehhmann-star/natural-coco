@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Bell, KeyRound, Save, Share2, Sparkles } from 'lucide-react';
 import type { StoreSettings } from '@/types';
 import { changeAdminPassword } from '@/api';
-import { DEFAULT_PROMISE_STRIP, PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE } from '@/utils/promiseStrip';
+import { DEFAULT_PROMISE_STRIP, PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE, promiseStripLines } from '@/utils/promiseStrip';
 
 interface Props {
   settings: StoreSettings;
@@ -134,11 +134,18 @@ export function AdminPromiseStrip({ settings, onSaveSettings, showToast }: Props
               placeholder={DEFAULT_PROMISE_STRIP[index]}
               className="checkout-input mt-1.5 py-2 text-base sm:text-xs"
             />
+            {!line.trim() ? (
+              <span className="mt-1 block text-[11px] font-medium text-palm-500">Empty: hidden on the website.</span>
+            ) : line.includes('{amount}') ? (
+              <span className="mt-1 block text-[11px] font-medium text-palm-500">
+                Website shows: <span className="font-bold text-palm-800">{promiseStripLines([line], settings.freeShippingThreshold)[0]}</span>
+              </span>
+            ) : null}
           </label>
         ))}
       </div>
       <p className="text-[11px] font-medium text-palm-500">
-        Tip: write <code className="rounded bg-palm-50 px-1 font-bold text-palm-700">{'{amount}'}</code> to show the Free Delivery Threshold from Website Settings, e.g. "Free delivery on orders over Rs. {'{amount}'}".
+        Tip: <code className="rounded bg-palm-50 px-1 font-bold text-palm-700">{'{amount}'}</code> is replaced on the website by the Free Delivery Threshold from Website Settings (now Rs. {settings.freeShippingThreshold.toLocaleString('en-US')}), so the strip updates by itself when you change that amount.
       </p>
     </section>
   );

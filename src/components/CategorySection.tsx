@@ -15,7 +15,7 @@ export function CategorySection({ category, products, onOpenProduct, onQuickAdd,
   if (products.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-6xl px-4 sm:px-6">
+    <section id={`category-${category.id}`} className="mx-auto max-w-6xl scroll-mt-20 px-4 sm:px-6">
       <div className="reveal mb-4 flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <span className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-palm-100 text-palm-700">

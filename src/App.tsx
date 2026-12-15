@@ -272,8 +272,10 @@ export default function App() {
         <Hero
           variant={heroVariant}
           slides={banners}
-          onCta={() => {
-            document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth' });
+          onCta={(slide) => {
+            // Scroll to the banner's category; if it is hidden or not set, to the top of the shop.
+            const target = (slide.ctaCategoryId && document.getElementById(`category-${slide.ctaCategoryId}`)) || document.getElementById('shop');
+            target?.scrollIntoView({ behavior: 'smooth' });
           }}
         />
         <HeroSwitcher variant={heroVariant} onChange={setHeroVariant} />

@@ -11,6 +11,8 @@ const bannerSchema = new Schema<BannerDocument>(
     subtitle: { type: String, required: true },
     price: { type: String, default: '' },
     cta: { type: String, required: true },
+    // Category the button scrolls to; empty: the top of the shop section.
+    ctaCategoryId: { type: String, default: '' },
     image: { type: String, required: true },
     align: {
       type: String,

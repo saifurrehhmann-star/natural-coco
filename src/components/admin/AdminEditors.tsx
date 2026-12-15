@@ -23,6 +23,7 @@ export function BannerSlideEditor({
   onDelete,
   onSaveThisSlide,
   onChange,
+  categories = [],
 }: {
   slide: HeroSlide;
   index: number;
@@ -34,6 +35,7 @@ export function BannerSlideEditor({
   onDelete: () => void;
   onSaveThisSlide: () => void;
   onChange: (s: HeroSlide) => void;
+  categories?: Category[];
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -226,6 +228,23 @@ export function BannerSlideEditor({
                 <option value="right">Right Side</option>
                 <option value="left">Left Side</option>
               </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-bold text-palm-700 block mb-1">Button opens</label>
+              <select
+                value={slide.ctaCategoryId || ''}
+                onChange={(e) => onChange({ ...slide, ctaCategoryId: e.target.value })}
+                className="checkout-input py-2 text-base sm:text-xs cursor-pointer"
+              >
+                <option value="">Shop section (top)</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
+                {slide.ctaCategoryId && !categories.some((category) => category.id === slide.ctaCategoryId) && (
+                  <option value={slide.ctaCategoryId}>Deleted category (opens the shop section)</option>
+                )}
+              </select>
+              <p className="mt-1 text-[11px] font-medium text-palm-500">The button scrolls the customer to this category on the homepage.</p>
             </div>
           </div>
 

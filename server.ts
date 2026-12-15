@@ -920,7 +920,7 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
 // Hero banners
 // ---------------------------------------------------------------------------
 
-const BANNER_FIELDS = ['eyebrow', 'title', 'subtitle', 'price', 'cta', 'image', 'align', 'tone'] as const;
+const BANNER_FIELDS = ['eyebrow', 'title', 'subtitle', 'price', 'cta', 'ctaCategoryId', 'image', 'align', 'tone'] as const;
 
 async function sanitizeBanner(body: Body) {
   const fields = pick(body, BANNER_FIELDS);
@@ -929,6 +929,11 @@ async function sanitizeBanner(body: Body) {
     if (key === 'image') result.image = await saveImageDataUrl(text(value, 20_000_000));
     else if (key === 'align') result.align = value === 'left' ? 'left' : 'right';
     else if (key === 'tone') result.tone = ['palm', 'cream', 'coral'].includes(String(value)) ? value : 'palm';
+    else if (key === 'ctaCategoryId') {
+      // Only an existing category can be linked; anything else falls back to the shop section.
+      const categoryId = text(value, 80);
+      result.ctaCategoryId = categoryId && (await CategoryModel.exists({ id: categoryId })) ? categoryId : '';
+    }
     else result[key] = text(value, 300);
   }
   return result;

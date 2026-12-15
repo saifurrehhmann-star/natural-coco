@@ -116,6 +116,8 @@ export interface HeroSlide {
   subtitle: string;
   price: string;
   cta: string;
+  /** Category the button scrolls to. Empty: the top of the shop section. */
+  ctaCategoryId?: string;
   image: string;
   align?: 'left' | 'right';
   tone: 'palm' | 'cream' | 'coral';

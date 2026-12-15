@@ -46,6 +46,7 @@ export function AdminBanners({ context }: AdminPanelProps) {
                     slide={slide}
                     index={sIndex}
                     totalSlides={localBanners.length}
+                    categories={context.categories}
                     canMoveUp={sIndex > 0}
                     canMoveDown={sIndex < localBanners.length - 1}
                     onMoveUp={() => handleMoveSlide(sIndex, 'up')}
