@@ -111,13 +111,15 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ad
                 </a>
               </li>
               <li>
+                {/* Mobile: centered text with the pin just before the first word (a long
+                    address wraps without leaving the pin at the edge). Wider screens: pin + text row. */}
                 {addressMapUrl?.trim() ? (
-                  <a href={addressMapUrl.trim()} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
-                    <MapPin size={16} className="text-cream-300 shrink-0" /> <span>{address?.trim() || 'Karachi, Pakistan'}</span>
+                  <a href={addressMapUrl.trim()} target="_blank" rel="noreferrer" className="block text-center text-cream-200/80 transition hover:text-white sm:flex sm:items-center sm:gap-2 sm:text-left">
+                    <MapPin size={16} className="mr-1.5 inline-block shrink-0 align-[-3px] text-cream-300 sm:mr-0" /><span>{address?.trim() || 'Karachi, Pakistan'}</span>
                   </a>
                 ) : (
-                  <span className="flex items-center justify-center gap-2 text-cream-200/80 sm:justify-start">
-                    <MapPin size={16} className="text-cream-300 shrink-0" /> <span>{address?.trim() || 'Karachi, Pakistan'}</span>
+                  <span className="block text-center text-cream-200/80 sm:flex sm:items-center sm:gap-2 sm:text-left">
+                    <MapPin size={16} className="mr-1.5 inline-block shrink-0 align-[-3px] text-cream-300 sm:mr-0" /><span>{address?.trim() || 'Karachi, Pakistan'}</span>
                   </span>
                 )}
               </li>
