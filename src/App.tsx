@@ -21,6 +21,7 @@ import {
 } from '@/utils/analytics';
 import { cartTotal } from '@/pricing';
 import { PolicyModal, type PolicyKind } from '@/components/PolicyModal';
+import { promiseStripLines } from '@/utils/promiseStrip';
 
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
@@ -162,6 +163,11 @@ export default function App() {
     };
   }, [overlay, selectedSeeAllCategory]);
 
+  const promiseLines = useMemo(
+    () => promiseStripLines(settings.promiseStrip, settings.freeShippingThreshold),
+    [settings.promiseStrip, settings.freeShippingThreshold]
+  );
+
   // Dynamically filter categories & products based on city visibility
   const visibleCategories = useMemo(() => {
     return categories.map((c) => ({
@@ -277,20 +283,18 @@ export default function App() {
           id="shop"
           className="scroll-mt-20 space-y-10 py-12 sm:space-y-14 sm:py-16"
         >
-          {/* promise strip */}
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="reveal flex flex-wrap items-center justify-center gap-x-6 gap-y-2 rounded-3xl bg-palm-700 px-5 py-4 text-center text-sm font-semibold text-cream-50 sm:justify-between">
-              <span className="inline-flex items-center gap-2">
-                <Sparkles size={16} className="text-cream-300" /> 100% Fresh, no preservatives
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <Sparkles size={16} className="text-cream-300" /> {settings.freeShippingThreshold > 0 ? `Free delivery on orders over Rs. ${settings.freeShippingThreshold.toLocaleString('en-US')}` : 'Fast doorstep delivery'}
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <Sparkles size={16} className="text-cream-300" /> Open 24/7
-              </span>
+          {/* promise strip (lines editable in Admin → Hero Banners) */}
+          {promiseLines.length > 0 && (
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <div className="reveal flex flex-wrap items-center justify-center gap-x-6 gap-y-2 rounded-3xl bg-palm-700 px-5 py-4 text-center text-sm font-semibold text-cream-50 sm:justify-between">
+                {promiseLines.map((line, index) => (
+                  <span key={index} className="inline-flex items-center gap-2">
+                    <Sparkles size={16} className="text-cream-300" /> {line}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {visibleCategories.map(({ category, products: catProducts }) => (
             <CategorySection
@@ -316,6 +320,7 @@ export default function App() {
         whatsapp={settings.whatsapp}
         email={settings.email}
         address={settings.address}
+        addressMapUrl={settings.addressMapUrl}
         facebookUrl={settings.facebookUrl}
         instagramUrl={settings.instagramUrl}
         twitterUrl={settings.twitterUrl}

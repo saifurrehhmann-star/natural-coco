@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Bell, KeyRound, Save, Share2 } from 'lucide-react';
+import { Bell, KeyRound, Save, Share2, Sparkles } from 'lucide-react';
 import type { StoreSettings } from '@/types';
 import { changeAdminPassword } from '@/api';
+import { DEFAULT_PROMISE_STRIP, PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE } from '@/utils/promiseStrip';
 
 interface Props {
   settings: StoreSettings;
@@ -16,6 +17,7 @@ export function AdminContactSettings({ settings, onSaveSettings, showToast }: Pr
   const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl || '');
   const [instagramUrl, setInstagramUrl] = useState(settings.instagramUrl || '');
   const [twitterUrl, setTwitterUrl] = useState(settings.twitterUrl || '');
+  const [addressMapUrl, setAddressMapUrl] = useState(settings.addressMapUrl || '');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -24,7 +26,8 @@ export function AdminContactSettings({ settings, onSaveSettings, showToast }: Pr
     setFacebookUrl(settings.facebookUrl || '');
     setInstagramUrl(settings.instagramUrl || '');
     setTwitterUrl(settings.twitterUrl || '');
-  }, [settings.whatsapp, settings.orderNotifyEmail, settings.facebookUrl, settings.instagramUrl, settings.twitterUrl]);
+    setAddressMapUrl(settings.addressMapUrl || '');
+  }, [settings.whatsapp, settings.orderNotifyEmail, settings.facebookUrl, settings.instagramUrl, settings.twitterUrl, settings.addressMapUrl]);
 
   const save = async () => {
     if (!onSaveSettings) return;
@@ -36,8 +39,9 @@ export function AdminContactSettings({ settings, onSaveSettings, showToast }: Pr
         facebookUrl: facebookUrl.trim(),
         instagramUrl: instagramUrl.trim(),
         twitterUrl: twitterUrl.trim(),
+        addressMapUrl: addressMapUrl.trim(),
       });
-      showToast('WhatsApp, order notifications and social links saved!');
+      showToast('WhatsApp, order notifications, map and social links saved!');
     } catch {
       /* the error is already shown in the toast */
     } finally {
@@ -51,7 +55,7 @@ export function AdminContactSettings({ settings, onSaveSettings, showToast }: Pr
         <div className="flex items-center gap-2">
           <Bell size={18} className="text-palm-700" />
           <div>
-            <h3 className="font-display text-base font-extrabold text-palm-900">WhatsApp, Order Alerts &amp; Social Links</h3>
+            <h3 className="font-display text-base font-extrabold text-palm-900">WhatsApp, Order Alerts, Map &amp; Social Links</h3>
             <p className="text-xs text-palm-500">Where new orders are emailed, and the links shown in the website footer.</p>
           </div>
         </div>
@@ -66,7 +70,76 @@ export function AdminContactSettings({ settings, onSaveSettings, showToast }: Pr
         <Input label="Facebook page link" value={facebookUrl} onChange={setFacebookUrl} placeholder="https://facebook.com/..." icon />
         <Input label="Instagram link" value={instagramUrl} onChange={setInstagramUrl} placeholder="https://instagram.com/..." icon />
         <Input label="Twitter / X link" value={twitterUrl} onChange={setTwitterUrl} placeholder="https://x.com/..." icon hint="An empty link hides its icon in the footer." />
+        <Input label="Google Maps link (store address)" value={addressMapUrl} onChange={setAddressMapUrl} placeholder="https://maps.app.goo.gl/..." hint="Clicking the address in the footer opens this map. Leave empty to show the address as plain text." />
       </div>
+    </section>
+  );
+}
+
+/** The strip under the hero banner: a few short lines with their own Save button. */
+export function AdminPromiseStrip({ settings, onSaveSettings, showToast }: Props) {
+  const initial = () => {
+    const lines = Array.isArray(settings.promiseStrip) ? settings.promiseStrip : DEFAULT_PROMISE_STRIP;
+    return Array.from({ length: PROMISE_STRIP_SIZE }, (_, i) => lines[i] || '');
+  };
+  const [lines, setLines] = useState<string[]>(initial);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setLines(initial());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.promiseStrip]);
+
+  const save = async () => {
+    if (!onSaveSettings) return;
+    setSaving(true);
+    try {
+      await onSaveSettings({ promiseStrip: lines.map((line) => line.trim()) });
+      showToast(lines.some((line) => line.trim()) ? 'Banner strip saved and live on the homepage!' : 'Banner strip is now hidden on the homepage.');
+    } catch {
+      /* the error is already shown in the toast */
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
+        <div className="flex items-center gap-2">
+          <Sparkles size={18} className="text-palm-700" />
+          <div>
+            <h3 className="font-display text-base font-extrabold text-palm-900">Strip Under the Banner</h3>
+            <p className="text-xs text-palm-500">The green strip shown below the hero banner. An empty line is hidden; leave all empty to hide the strip.</p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setLines([...DEFAULT_PROMISE_STRIP])} className="rounded-full border border-palm-300 px-4 py-2 text-xs font-bold text-palm-800 hover:bg-palm-50 cursor-pointer">
+            Reset to Default
+          </button>
+          <button type="button" onClick={save} disabled={saving} className="btn-primary flex items-center gap-1.5 px-4 py-2 text-xs font-bold disabled:opacity-50">
+            <Save size={14} />
+            {saving ? 'Saving...' : 'Save Strip'}
+          </button>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {lines.map((line, index) => (
+          <label key={index} className="text-xs font-bold text-palm-700">
+            <span>Line {index + 1}</span>
+            <input
+              value={line}
+              maxLength={PROMISE_STRIP_MAX_LENGTH}
+              onChange={(e) => setLines(lines.map((l, i) => (i === index ? e.target.value : l)))}
+              placeholder={DEFAULT_PROMISE_STRIP[index]}
+              className="checkout-input mt-1.5 py-2 text-base sm:text-xs"
+            />
+          </label>
+        ))}
+      </div>
+      <p className="text-[11px] font-medium text-palm-500">
+        Tip: write <code className="rounded bg-palm-50 px-1 font-bold text-palm-700">{'{amount}'}</code> to show the Free Delivery Threshold from Website Settings, e.g. "Free delivery on orders over Rs. {'{amount}'}".
+      </p>
     </section>
   );
 }

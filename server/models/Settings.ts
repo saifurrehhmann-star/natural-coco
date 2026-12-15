@@ -10,6 +10,7 @@ const settingsSchema = new Schema<StoreSettings>(
     email: { type: String, default: '' },
     about: { type: String, default: '' },
     address: { type: String, default: '' },
+    addressMapUrl: { type: String, default: '' },
     freeShippingThreshold: { type: Number, default: 3000, min: 0 },
     paymentMethods: { type: [Schema.Types.Mixed], default: [] },
     googleAnalyticsId: String,
@@ -24,6 +25,8 @@ const settingsSchema = new Schema<StoreSettings>(
     twitterUrl: { type: String, default: '' },
     orderNotifyEmail: { type: String, default: '' },
     blogPosts: { type: [Schema.Types.Mixed], default: [] },
+    // Not set until the admin saves it: the website then shows the built-in lines.
+    promiseStrip: { type: [String], default: undefined },
   },
   { timestamps: true }
 );

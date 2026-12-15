@@ -12,6 +12,8 @@ interface FooterProps {
   whatsapp?: string;
   email?: string;
   address?: string;
+  /** Google Maps link: makes the address clickable. */
+  addressMapUrl?: string;
   /** Social links from Website Settings; an empty link hides its icon. */
   facebookUrl?: string;
   instagramUrl?: string;
@@ -20,7 +22,7 @@ interface FooterProps {
   hasFloatingBar?: boolean;
 }
 
-export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, address, facebookUrl, instagramUrl, twitterUrl, onOpenPolicy, hasFloatingBar }: FooterProps = {}) {
+export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, address, addressMapUrl, facebookUrl, instagramUrl, twitterUrl, onOpenPolicy, hasFloatingBar }: FooterProps = {}) {
   const contactPhone = phone || BRAND.phone;
   const contactWhatsapp = whatsapp || phone || BRAND.whatsapp;
   const contactEmail = email || BRAND.email;
@@ -108,8 +110,16 @@ export function Footer({ logo, brandName, brandAbout, phone, whatsapp, email, ad
                   <Mail size={16} className="text-cream-300 shrink-0" /> <span>{contactEmail}</span>
                 </a>
               </li>
-              <li className="flex items-center justify-center gap-2 text-cream-200/80 sm:justify-start">
-                <MapPin size={16} className="text-cream-300 shrink-0" /> <span>{address?.trim() || 'Karachi, Pakistan'}</span>
+              <li>
+                {addressMapUrl?.trim() ? (
+                  <a href={addressMapUrl.trim()} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 text-cream-200/80 transition hover:text-white sm:justify-start">
+                    <MapPin size={16} className="text-cream-300 shrink-0" /> <span>{address?.trim() || 'Karachi, Pakistan'}</span>
+                  </a>
+                ) : (
+                  <span className="flex items-center justify-center gap-2 text-cream-200/80 sm:justify-start">
+                    <MapPin size={16} className="text-cream-300 shrink-0" /> <span>{address?.trim() || 'Karachi, Pakistan'}</span>
+                  </span>
+                )}
               </li>
             </ul>
           </div>

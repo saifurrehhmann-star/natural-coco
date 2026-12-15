@@ -1,5 +1,6 @@
 import type { HeroSlide } from '@/types';
 import type { AdminDashboardContext } from './AdminContext';
+import { AdminPromiseStrip } from './AdminStoreExtras';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminBanners({ context }: AdminPanelProps) {
@@ -70,6 +71,8 @@ export function AdminBanners({ context }: AdminPanelProps) {
                   <span>Add Another Banner Slide</span>
                 </button>
               </div>
+
+              {context.settings && <AdminPromiseStrip settings={context.settings} onSaveSettings={context.onSaveSettings} showToast={showToast} />}
             </div>
           );
 }

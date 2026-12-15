@@ -28,6 +28,7 @@ import {
   resolvePaymentMethods,
 } from './src/pricing.ts';
 import { INITIAL_PRODUCTS } from './src/seedData.ts';
+import { PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE } from './src/utils/promiseStrip.ts';
 import { ImageUploadError, saveImageDataUrl } from './server/images.ts';
 import connectDB from './server/db.ts';
 import ProductModel from './server/models/Product.ts';
@@ -628,6 +629,21 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'Social media links must be full links starting with https://' });
     }
     updates[field] = url;
+  }
+  if ('addressMapUrl' in body) {
+    const url = text(body.addressMapUrl, 500);
+    if (url && !/^https:\/\/\S+$/i.test(url)) {
+      return res.status(400).json({ error: 'The Google Maps link must be a full link starting with https://' });
+    }
+    updates.addressMapUrl = url;
+  }
+  if ('promiseStrip' in body) {
+    if (!Array.isArray(body.promiseStrip)) {
+      return res.status(400).json({ error: 'The banner strip must be a list of lines.' });
+    }
+    const lines = body.promiseStrip.slice(0, PROMISE_STRIP_SIZE).map((line: unknown) => text(line, PROMISE_STRIP_MAX_LENGTH));
+    while (lines.length < PROMISE_STRIP_SIZE) lines.push('');
+    updates.promiseStrip = lines;
   }
   if ('orderNotifyEmail' in body) {
     const email = text(body.orderNotifyEmail, 200).toLowerCase();

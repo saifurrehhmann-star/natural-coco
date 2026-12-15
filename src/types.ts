@@ -229,6 +229,10 @@ export interface StoreSettings {
   orderNotifyEmail?: string;
   /** Blog posts edited in the admin panel. Empty: the built-in posts are shown. */
   blogPosts?: BlogPost[];
+  /** Google Maps link: makes the footer address clickable. */
+  addressMapUrl?: string;
+  /** Lines of the strip under the hero banner. Not set: the built-in lines are shown. */
+  promiseStrip?: string[];
 }
 
 /** A customer's own order, as shown under "My Orders". */

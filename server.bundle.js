@@ -616,6 +616,10 @@ var INITIAL_PRODUCTS = [
   }
 ];
 
+// src/utils/promiseStrip.ts
+var PROMISE_STRIP_SIZE = 3;
+var PROMISE_STRIP_MAX_LENGTH = 80;
+
 // server/images.ts
 import { createHash } from "node:crypto";
 
@@ -949,6 +953,7 @@ var settingsSchema = new Schema8(
     email: { type: String, default: "" },
     about: { type: String, default: "" },
     address: { type: String, default: "" },
+    addressMapUrl: { type: String, default: "" },
     freeShippingThreshold: { type: Number, default: 3e3, min: 0 },
     paymentMethods: { type: [Schema8.Types.Mixed], default: [] },
     googleAnalyticsId: String,
@@ -962,7 +967,9 @@ var settingsSchema = new Schema8(
     instagramUrl: { type: String, default: "" },
     twitterUrl: { type: String, default: "" },
     orderNotifyEmail: { type: String, default: "" },
-    blogPosts: { type: [Schema8.Types.Mixed], default: [] }
+    blogPosts: { type: [Schema8.Types.Mixed], default: [] },
+    // Not set until the admin saves it: the website then shows the built-in lines.
+    promiseStrip: { type: [String], default: void 0 }
   },
   { timestamps: true }
 );
@@ -1449,6 +1456,21 @@ app.put("/api/settings", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: "Social media links must be full links starting with https://" });
     }
     updates[field] = url;
+  }
+  if ("addressMapUrl" in body) {
+    const url = text(body.addressMapUrl, 500);
+    if (url && !/^https:\/\/\S+$/i.test(url)) {
+      return res.status(400).json({ error: "The Google Maps link must be a full link starting with https://" });
+    }
+    updates.addressMapUrl = url;
+  }
+  if ("promiseStrip" in body) {
+    if (!Array.isArray(body.promiseStrip)) {
+      return res.status(400).json({ error: "The banner strip must be a list of lines." });
+    }
+    const lines = body.promiseStrip.slice(0, PROMISE_STRIP_SIZE).map((line) => text(line, PROMISE_STRIP_MAX_LENGTH));
+    while (lines.length < PROMISE_STRIP_SIZE) lines.push("");
+    updates.promiseStrip = lines;
   }
   if ("orderNotifyEmail" in body) {
     const email = text(body.orderNotifyEmail, 200).toLowerCase();
