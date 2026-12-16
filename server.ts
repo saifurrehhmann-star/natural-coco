@@ -614,6 +614,7 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
   if ('logo' in body) updates.logo = await saveImageDataUrl(text(body.logo, 20_000_000)) || '/logo.png';
   if ('customHeadScript' in body) updates.customHeadScript = text(body.customHeadScript, 20_000);
   if ('trackingEnabled' in body) updates.trackingEnabled = body.trackingEnabled !== false;
+  if ('quickAddEnabled' in body) updates.quickAddEnabled = body.quickAddEnabled !== false;
   if ('freeShippingThreshold' in body) {
     const threshold = Number(body.freeShippingThreshold);
     if (!Number.isFinite(threshold) || threshold < 0) {

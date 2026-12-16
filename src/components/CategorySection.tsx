@@ -7,7 +7,7 @@ interface Props {
   category: Category;
   products: Product[];
   onOpenProduct: (p: Product) => void;
-  onQuickAdd: (p: Product) => void;
+  onQuickAdd?: (p: Product) => void;
   onSeeAll?: (category: Category) => void;
 }
 

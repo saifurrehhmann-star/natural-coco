@@ -235,6 +235,8 @@ export interface StoreSettings {
   addressMapUrl?: string;
   /** Lines of the strip under the hero banner. Not set: the built-in lines are shown. */
   promiseStrip?: string[];
+  /** "+" quick-add button on product cards. Not set: shown. */
+  quickAddEnabled?: boolean;
 }
 
 /** A customer's own order, as shown under "My Orders". */

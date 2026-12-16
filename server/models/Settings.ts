@@ -27,6 +27,8 @@ const settingsSchema = new Schema<StoreSettings>(
     blogPosts: { type: [Schema.Types.Mixed], default: [] },
     // Not set until the admin saves it: the website then shows the built-in lines.
     promiseStrip: { type: [String], default: undefined },
+    // "+" quick-add button on product cards (off: customers open the product to add it).
+    quickAddEnabled: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

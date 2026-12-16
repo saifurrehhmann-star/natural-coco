@@ -5,7 +5,8 @@ import { rs } from '@/utils/format';
 interface Props {
   product: Product;
   onOpen: (p: Product) => void;
-  onQuickAdd: (p: Product) => void;
+  /** Not given: the "+" quick-add button is hidden (turned off in Admin → Products). */
+  onQuickAdd?: (p: Product) => void;
   index: number;
   fullWidth?: boolean;
 }
@@ -57,16 +58,18 @@ export function ProductCard({ product, onOpen, onQuickAdd, index, fullWidth }: P
             </span>
           )}
         </div>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onQuickAdd(product);
-          }}
-          className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-coral-500 text-white shadow-lift transition active:scale-90 hover:bg-coral-600"
-          aria-label={`Add ${product.name}`}
-        >
-          <Plus size={20} />
-        </button>
+        {onQuickAdd && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuickAdd(product);
+            }}
+            className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-coral-500 text-white shadow-lift transition active:scale-90 hover:bg-coral-600"
+            aria-label={`Add ${product.name}`}
+          >
+            <Plus size={20} />
+          </button>
+        )}
       </div>
       <div className="flex flex-1 flex-col p-3">
         <h3 className="text-xs sm:text-sm font-bold leading-snug text-palm-900 line-clamp-2">

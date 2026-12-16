@@ -1,4 +1,5 @@
 import type { AdminDashboardContext } from './AdminContext';
+import { AdminQuickAddToggle } from './AdminStoreExtras';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminProducts({ context }: AdminPanelProps) {
@@ -21,6 +22,8 @@ export function AdminProducts({ context }: AdminPanelProps) {
                   <Plus size={16} /> Add New Product
                 </button>
               </div>
+
+              {context.settings && <AdminQuickAddToggle settings={context.settings} onSaveSettings={context.onSaveSettings} showToast={showToast} />}
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-3xl border border-palm-200/80 shadow-soft">
                 <div className="relative flex-1 max-w-md">

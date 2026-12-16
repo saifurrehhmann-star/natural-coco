@@ -971,7 +971,9 @@ var settingsSchema = new Schema8(
     orderNotifyEmail: { type: String, default: "" },
     blogPosts: { type: [Schema8.Types.Mixed], default: [] },
     // Not set until the admin saves it: the website then shows the built-in lines.
-    promiseStrip: { type: [String], default: void 0 }
+    promiseStrip: { type: [String], default: void 0 },
+    // "+" quick-add button on product cards (off: customers open the product to add it).
+    quickAddEnabled: { type: Boolean, default: true }
   },
   { timestamps: true }
 );
@@ -1443,6 +1445,7 @@ app.put("/api/settings", requireAdmin, async (req, res) => {
   if ("logo" in body) updates.logo = await saveImageDataUrl(text(body.logo, 2e7)) || "/logo.png";
   if ("customHeadScript" in body) updates.customHeadScript = text(body.customHeadScript, 2e4);
   if ("trackingEnabled" in body) updates.trackingEnabled = body.trackingEnabled !== false;
+  if ("quickAddEnabled" in body) updates.quickAddEnabled = body.quickAddEnabled !== false;
   if ("freeShippingThreshold" in body) {
     const threshold = Number(body.freeShippingThreshold);
     if (!Number.isFinite(threshold) || threshold < 0) {

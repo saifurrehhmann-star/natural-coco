@@ -10,7 +10,7 @@ interface Props {
   products: Product[];
   onClose: () => void;
   onOpenProduct: (p: Product) => void;
-  onQuickAdd: (p: Product) => void;
+  onQuickAdd?: (p: Product) => void;
 }
 
 export function CategoryProductsModal({

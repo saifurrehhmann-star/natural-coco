@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Clock, X } from 'lucide-react';
 import { BLOG_POSTS } from '@/data';
 import type { BlogPost } from '@/types';
+import { useCloseOnBack } from '@/utils/backButton';
 
 /** Shows the admin's blog posts, or the built-in ones until the admin adds their own. */
 export function BlogSection({ posts }: { posts?: BlogPost[] } = {}) {
   const blogPosts = posts?.length ? posts : BLOG_POSTS;
   const [openPost, setOpenPost] = useState<BlogPost | null>(null);
+  useCloseOnBack(openPost !== null, () => setOpenPost(null));
 
   return (
     <section id="blog" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">

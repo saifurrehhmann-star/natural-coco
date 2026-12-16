@@ -22,6 +22,7 @@ import {
 import { cartTotal } from '@/pricing';
 import { PolicyModal, type PolicyKind } from '@/components/PolicyModal';
 import { promiseStripLines } from '@/utils/promiseStrip';
+import { useCloseOnBack } from '@/utils/backButton';
 
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
@@ -150,6 +151,20 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [needsLocation, selectedSeeAllCategory]);
 
+  // Phone/browser Back closes the open window instead of leaving the site.
+  // (The first-visit location picker must be answered, so Back still leaves there.)
+  useCloseOnBack(selectedSeeAllCategory !== null, () => setSelectedSeeAllCategory(null));
+  useCloseOnBack(overlay !== null && !(overlay === 'location' && needsLocation), () => {
+    if (overlay === 'checkout') {
+      setOverlay('cart'); // Back from checkout returns to the cart, like its own back arrow
+      return;
+    }
+    if (overlay === 'product') setActiveProduct(null);
+    if (overlay === 'confirmation') setOrder(null);
+    setOverlay(null);
+  });
+  useCloseOnBack(policy !== null, closePolicy);
+
   // lock background scroll while any overlay or category modal is open
   useEffect(() => {
     const open = overlay !== null || selectedSeeAllCategory !== null;
@@ -202,6 +217,9 @@ export default function App() {
     },
     [addItem, openProduct]
   );
+
+  // The "+" on product cards can be turned off in Admin → Products & Stock.
+  const quickAddOnCards = settings.quickAddEnabled === false ? undefined : quickAdd;
 
   const handleAddFromModal = useCallback(
     (product: Product, variations: CartVariation[], quantity: number) => {
@@ -304,7 +322,7 @@ export default function App() {
               category={category}
               products={catProducts}
               onOpenProduct={openProduct}
-              onQuickAdd={quickAdd}
+              onQuickAdd={quickAddOnCards}
               onSeeAll={(cat) => setSelectedSeeAllCategory(cat)}
             />
           ))}
@@ -351,7 +369,7 @@ export default function App() {
         }
         onClose={() => setSelectedSeeAllCategory(null)}
         onOpenProduct={openProduct}
-        onQuickAdd={quickAdd}
+        onQuickAdd={quickAddOnCards}
       />
 
       {/* Overlays */}

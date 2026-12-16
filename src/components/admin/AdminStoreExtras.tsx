@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, KeyRound, Save, Share2, Sparkles } from 'lucide-react';
+import { Bell, KeyRound, Plus, Save, Share2, Sparkles } from 'lucide-react';
 import type { StoreSettings } from '@/types';
 import { changeAdminPassword } from '@/api';
 import { DEFAULT_PROMISE_STRIP, PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE, promiseStripLines } from '@/utils/promiseStrip';
@@ -147,6 +147,48 @@ export function AdminPromiseStrip({ settings, onSaveSettings, showToast }: Props
       <p className="text-[11px] font-medium text-palm-500">
         Tip: <code className="rounded bg-palm-50 px-1 font-bold text-palm-700">{'{amount}'}</code> is replaced on the website by the Free Delivery Threshold from Website Settings (now Rs. {settings.freeShippingThreshold.toLocaleString('en-US')}), so the strip updates by itself when you change that amount.
       </p>
+    </section>
+  );
+}
+
+/** On/off switch for the "+" quick-add button on the website's product cards. */
+export function AdminQuickAddToggle({ settings, onSaveSettings, showToast }: Props) {
+  const enabled = settings.quickAddEnabled !== false;
+  const [saving, setSaving] = useState(false);
+
+  const toggle = async () => {
+    if (!onSaveSettings || saving) return;
+    setSaving(true);
+    try {
+      await onSaveSettings({ quickAddEnabled: !enabled });
+      showToast(!enabled ? 'The "+" button is now shown on product cards.' : 'The "+" button is now hidden. Customers open the product to add it to the cart.');
+    } catch {
+      /* the error is already shown in the toast */
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-3 rounded-3xl border border-palm-200/80 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between shadow-soft">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-coral-500 text-white"><Plus size={18} /></span>
+        <div>
+          <h3 className="text-sm font-extrabold text-palm-900">Quick Add "+" button on product cards</h3>
+          <p className="text-xs text-palm-500">{enabled ? 'On: customers can add a product straight from its card.' : 'Off: customers open the product and add it from there.'}</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label='Show the "+" quick-add button'
+        onClick={toggle}
+        disabled={saving}
+        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center self-end rounded-full transition disabled:opacity-60 sm:self-auto ${enabled ? 'bg-palm-600' : 'bg-palm-200'}`}
+      >
+        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+      </button>
     </section>
   );
 }

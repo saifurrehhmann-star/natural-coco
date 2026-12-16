@@ -4,6 +4,7 @@ import { NAV_LINKS, BRAND } from '@/data';
 import type { Customer, LocationState } from '@/types';
 import { activeCityName, getEta } from '@/state';
 import { cn } from '@/utils/cn';
+import { useCloseOnBack } from '@/utils/backButton';
 
 interface Props {
   location: LocationState;
@@ -36,6 +37,7 @@ export function Header({
 }: Props) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  useCloseOnBack(menuOpen, () => setMenuOpen(false));
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
