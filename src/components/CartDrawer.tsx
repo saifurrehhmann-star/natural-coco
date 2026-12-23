@@ -37,7 +37,7 @@ interface Props {
   onRemove: (key: string) => void;
   onCheckout: () => void;
   onEditItem: (p: Product) => void;
-  /** Set while the store is closed: checkout is disabled and this notice is shown. */
+  /** Set while the store is closed: the Checkout button is disabled and reads "Store Closed". */
   closedNotice?: string | null;
 }
 
@@ -275,11 +275,6 @@ export function CartDrawer({
               <span className="text-base font-extrabold text-palm-900">Total Payable</span>
               <span className="text-xl font-extrabold text-coral-600">{rs(total)}</span>
             </div>
-            {closedNotice && (
-              <p role="status" className="mt-3 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700">
-                {closedNotice}
-              </p>
-            )}
             <button onClick={onCheckout} disabled={!!closedNotice} className="btn-primary mt-3 w-full py-4 disabled:opacity-50">
               {closedNotice ? 'Store Closed' : <>Checkout <ArrowRight size={18} /></>}
             </button>

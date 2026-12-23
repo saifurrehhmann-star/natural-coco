@@ -18,7 +18,7 @@ interface Props {
   /** Sends the order to the server; rejects with a readable message when it fails. */
   onPlaceOrder: (order: OrderRequest) => Promise<void>;
   onOpenPolicy?: (kind: 'privacy' | 'terms') => void;
-  /** Set while the store is closed: Place Order is disabled and this notice is shown. */
+  /** Set while the store is closed: Place Order is disabled and reads "Store Closed". */
   closedNotice?: string | null;
 }
 
@@ -299,11 +299,6 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
         </div>
 
         <div className="shrink-0 border-t border-palm-100 bg-white px-4 sm:px-5 pt-3 pb-safe">
-          {closedNotice && (
-            <p role="status" className="mb-2.5 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700">
-              {closedNotice}
-            </p>
-          )}
           {error && !closedNotice && (
             <p className="mb-2.5 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700 animate-fadeIn">
               {error}

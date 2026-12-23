@@ -46,8 +46,12 @@ import { AuthModal } from '@/components/AuthModal';
 import { ADMIN_TOKEN_KEY, hasAdminToken, validateAdminSession } from '@/api';
 import { storeClosedMessage } from '@/utils/storeHours';
 import { useStoreOpen } from '@/utils/useStoreOpen';
+import { StoreClosedPopup } from '@/components/StoreClosedPopup';
 
 type Overlay = 'location' | 'product' | 'cart' | 'checkout' | 'confirmation' | 'admin' | 'auth' | null;
+
+/** sessionStorage flag: the "Store Closed" popup was already shown in this visit. */
+const CLOSED_POPUP_KEY = 'natura-closed-popup-seen';
 
 export default function App() {
   const { location, saveLocation } = useLocationState();
@@ -225,6 +229,22 @@ export default function App() {
   // Outside the store's ordering hours: notice under the header, ordering disabled.
   const storeOpen = useStoreOpen(settings.storeHours);
   const closedNotice = storeOpen ? null : storeClosedMessage(settings.storeHours);
+  // The closed popup shows once per visit (browser tab), when no other popup is open.
+  const [closedPopupSeen, setClosedPopupSeen] = useState(() => {
+    try {
+      return sessionStorage.getItem(CLOSED_POPUP_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissClosedPopup = useCallback(() => {
+    setClosedPopupSeen(true);
+    try {
+      sessionStorage.setItem(CLOSED_POPUP_KEY, '1');
+    } catch {
+      /* storage unavailable: hidden for this page view only */
+    }
+  }, []);
 
   const handleAddFromModal = useCallback(
     (product: Product, variations: CartVariation[], quantity: number) => {
@@ -432,6 +452,8 @@ export default function App() {
         onOpenPolicy={setPolicy}
         closedNotice={closedNotice}
       />
+
+      <StoreClosedPopup open={!!closedNotice && !closedPopupSeen && overlay === null} message={closedNotice || ''} onClose={dismissClosedPopup} />
 
       <PolicyModal
         kind={policy}
