@@ -16,8 +16,6 @@ import type {
 } from './types';
 import { DEFAULT_PAYMENT_METHODS } from './paymentMethods';
 
-export const TAX_RATE = 0.05;
-
 /** Promo codes accepted by the store (code -> fraction of the items total). */
 export const VOUCHERS: Record<string, number> = {
   COCO10: 0.1,
@@ -56,6 +54,7 @@ export interface PricingResult {
   subtotal: number;
   discount: number;
   voucherCode: string | null;
+  /** Always 0 now (the store charges no tax). Kept so older orders that recorded a tax still read correctly. */
   tax: number;
   deliveryFee: number;
   /** True when the delivery fee is confirmed by the store after the order. */
@@ -74,12 +73,12 @@ export function computePricing({
 }: PricingInput): PricingResult {
   const voucher = normalizeVoucher(voucherCode);
   const discount = voucher ? Math.round(subtotal * VOUCHERS[voucher]) : 0;
-  const tax = Math.round(subtotal * TAX_RATE);
+  const tax = 0;
   const feePending = !isPickup && (method?.deliveryFee === null || method?.deliveryFee === undefined) && !!method;
   const baseFee = isPickup || feePending ? 0 : Math.max(0, Number(method?.deliveryFee) || 0);
   const freeShipping = baseFee > 0 && freeShippingThreshold > 0 && subtotal >= freeShippingThreshold;
   const deliveryFee = freeShipping ? 0 : baseFee;
-  const total = Math.max(0, subtotal + tax + deliveryFee - discount);
+  const total = Math.max(0, subtotal + deliveryFee - discount);
   return { subtotal, discount, voucherCode: voucher, tax, deliveryFee, feePending, freeShipping, total };
 }
 

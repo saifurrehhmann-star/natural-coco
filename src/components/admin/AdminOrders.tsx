@@ -134,7 +134,7 @@ export function AdminOrders({ context }: AdminPanelProps) {
                           <button
                             onClick={() => setViewingSlipOrder(o)}
                             className="flex items-center gap-1.5 rounded-full border border-palm-200 bg-palm-50 px-3 py-1.5 text-xs font-bold text-palm-800 hover:bg-palm-100 transition cursor-pointer shrink-0"
-                            title="Print Tax Slip / PDF Invoice"
+                            title="Print Slip / PDF Invoice"
                           >
                             <Receipt size={14} className="text-palm-600" />
                             <span>Slip</span>

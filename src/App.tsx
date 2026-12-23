@@ -44,6 +44,8 @@ const AdminDashboard = lazy(() =>
 );
 import { AuthModal } from '@/components/AuthModal';
 import { ADMIN_TOKEN_KEY, hasAdminToken, validateAdminSession } from '@/api';
+import { storeClosedMessage } from '@/utils/storeHours';
+import { useStoreOpen } from '@/utils/useStoreOpen';
 
 type Overlay = 'location' | 'product' | 'cart' | 'checkout' | 'confirmation' | 'admin' | 'auth' | null;
 
@@ -220,6 +222,9 @@ export default function App() {
 
   // The "+" on product cards can be turned off in Admin → Products & Stock.
   const quickAddOnCards = settings.quickAddEnabled === false ? undefined : quickAdd;
+  // Outside the store's ordering hours: notice under the header, ordering disabled.
+  const storeOpen = useStoreOpen(settings.storeHours);
+  const closedNotice = storeOpen ? null : storeClosedMessage(settings.storeHours);
 
   const handleAddFromModal = useCallback(
     (product: Product, variations: CartVariation[], quantity: number) => {
@@ -284,6 +289,7 @@ export default function App() {
         onOpenAuth={() => setOverlay('auth')}
         onLogoutAdmin={handleAdminLogout}
         onLogoutCustomer={handleCustomerLogout}
+        closedNotice={closedNotice}
       />
 
       <main>
@@ -410,6 +416,7 @@ export default function App() {
           setActiveProduct(p);
           setOverlay('product');
         }}
+        closedNotice={closedNotice}
       />
 
       <Checkout
@@ -423,6 +430,7 @@ export default function App() {
         voucherCode={voucherCode}
         onPlaceOrder={handlePlaceOrder}
         onOpenPolicy={setPolicy}
+        closedNotice={closedNotice}
       />
 
       <PolicyModal

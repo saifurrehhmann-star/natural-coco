@@ -29,6 +29,7 @@ import {
 } from './src/pricing.ts';
 import { INITIAL_PRODUCTS } from './src/seedData.ts';
 import { PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE } from './src/utils/promiseStrip.ts';
+import { isStoreOpen, isValidTime, storeClosedMessage } from './src/utils/storeHours.ts';
 import { ImageUploadError, saveImageDataUrl } from './server/images.ts';
 import connectDB from './server/db.ts';
 import ProductModel from './server/models/Product.ts';
@@ -615,6 +616,19 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
   if ('customHeadScript' in body) updates.customHeadScript = text(body.customHeadScript, 20_000);
   if ('trackingEnabled' in body) updates.trackingEnabled = body.trackingEnabled !== false;
   if ('quickAddEnabled' in body) updates.quickAddEnabled = body.quickAddEnabled !== false;
+  if ('storeHours' in body) {
+    const raw = (body.storeHours && typeof body.storeHours === 'object' ? body.storeHours : {}) as Body;
+    if (!isValidTime(raw.open) || !isValidTime(raw.close)) {
+      return res.status(400).json({ error: 'Please choose a valid opening and closing time.' });
+    }
+    updates.storeHours = {
+      enabled: raw.enabled === true,
+      open: raw.open,
+      close: raw.close,
+      closedNow: raw.closedNow === true,
+      closedMessage: text(raw.closedMessage, 200),
+    };
+  }
   if ('freeShippingThreshold' in body) {
     const threshold = Number(body.freeShippingThreshold);
     if (!Number.isFinite(threshold) || threshold < 0) {
@@ -1077,6 +1091,8 @@ app.post('/api/orders', async (req, res) => {
   }
 
   const settings = withSettingDefaults(await SettingsModel.findOne().lean());
+  // Outside the store's ordering hours (Pakistan time), no order is accepted.
+  if (!isStoreOpen(settings.storeHours)) throw new HttpError(403, storeClosedMessage(settings.storeHours));
   const method = enabledPaymentMethods(settings).find((m) => m.id === body.paymentMethodId);
   if (!method) throw new OrderValidationError('Please choose an available payment method.');
 
@@ -1499,7 +1515,7 @@ function orderEmailHtml(order: OrderDetails, heading: string, intro: string, ext
         ${items}
         <tr><td colspan="2" style="border-top:1px solid #e2e8f0"></td></tr>
         ${order.discount ? row('Discount', '- ' + rupees(order.discount)) : ''}
-        ${row('GST', rupees(order.tax))}
+        ${order.tax > 0 ? row('GST', rupees(order.tax)) : ''}
         ${row('Delivery', fee)}
         ${row('Total', rupees(order.total), true)}
       </table>

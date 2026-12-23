@@ -18,9 +18,11 @@ interface Props {
   /** Sends the order to the server; rejects with a readable message when it fails. */
   onPlaceOrder: (order: OrderRequest) => Promise<void>;
   onOpenPolicy?: (kind: 'privacy' | 'terms') => void;
+  /** Set while the store is closed: Place Order is disabled and this notice is shown. */
+  closedNotice?: string | null;
 }
 
-export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, voucherCode, onPlaceOrder, onOpenPolicy }: Props) {
+export function Checkout({ open, onClose, onBack, items, location, customerUser, settings, voucherCode, onPlaceOrder, onOpenPolicy, closedNotice }: Props) {
   const [address, setAddress] = useState(customerUser?.address || '');
   const [name, setName] = useState(customerUser?.name || '');
   const [phone, setPhone] = useState(customerUser?.phone || location.phone || '');
@@ -75,11 +77,11 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
     freeShippingThreshold: settings?.freeShippingThreshold,
     voucherCode,
   });
-  const { deliveryFee, tax, discount, total, freeShipping } = pricing;
+  const { deliveryFee, discount, total, freeShipping } = pricing;
   const feeCommunicated = pricing.feePending;
 
   const handlePlace = async () => {
-    if (placing) return;
+    if (placing || closedNotice) return;
     if (!name.trim()) return setError('Please enter your name');
     const phoneDigits = phone.replace(/\D/g, '');
     if (!phone.trim()) return setError('Please enter your phone number');
@@ -265,7 +267,6 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
               {discount > 0 && (
                 <SummaryLine label={`Discount (${pricing.voucherCode})`} value={`- ${rs(discount)}`} />
               )}
-              <SummaryLine label="GST (5%)" value={rs(tax)} />
               <SummaryLine
                 label={isPickup ? 'Pickup' : 'Delivery Charges'}
                 value={
@@ -298,13 +299,18 @@ export function Checkout({ open, onClose, onBack, items, location, customerUser,
         </div>
 
         <div className="shrink-0 border-t border-palm-100 bg-white px-4 sm:px-5 pt-3 pb-safe">
-          {error && (
+          {closedNotice && (
+            <p role="status" className="mb-2.5 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700">
+              {closedNotice}
+            </p>
+          )}
+          {error && !closedNotice && (
             <p className="mb-2.5 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700 animate-fadeIn">
               {error}
             </p>
           )}
-          <button type="button" onClick={handlePlace} disabled={!selectedMethod || placing} className="btn-primary w-full py-4 disabled:opacity-50">
-            <Check size={18} /> Place Order — {rs(total)}
+          <button type="button" onClick={handlePlace} disabled={!selectedMethod || placing || !!closedNotice} className="btn-primary w-full py-4 disabled:opacity-50">
+            {closedNotice ? 'Store Closed' : <><Check size={18} /> Place Order — {rs(total)}</>}
           </button>
         </div>
       </aside>

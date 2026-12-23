@@ -177,7 +177,7 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
               <div style="font-size: 11px; color: #475569; margin-top: 4px;">
                 Bahadurabad Chowrangi, Karachi 74800 · Tel: +92 322 8767303
               </div>
-              <div class="ref-badge">TAX INVOICE & DELIVERY SLIP · ${esc(order.ref)}</div>
+              <div class="ref-badge">INVOICE & DELIVERY SLIP · ${esc(order.ref)}</div>
             </div>
 
             <div class="meta-grid">
@@ -254,10 +254,10 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 <td style="color: #64748b;">Discount${order.voucherCode ? ` (${esc(order.voucherCode)})` : ''}:</td>
                 <td style="text-align: right; font-weight: 600;">- Rs. ${discount.toLocaleString()}</td>
               </tr>` : ''}
-              <tr>
-                <td style="color: #64748b;">GST / Sales Tax (5%):</td>
+              ${order.tax > 0 ? `<tr>
+                <td style="color: #64748b;">GST / Sales Tax:</td>
                 <td style="text-align: right; font-weight: 600;">Rs. ${order.tax.toLocaleString()}</td>
-              </tr>
+              </tr>` : ''}
               <tr>
                 <td style="color: #64748b;">Delivery Charges:</td>
                 <td style="text-align: right; font-weight: 600;">${deliveryFeeLabel}</td>
@@ -345,7 +345,7 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                 Bahadurabad Chowrangi, Karachi 74800 · Hotline: +92 322 8767303
               </p>
               <div className="mt-3 inline-block rounded-full bg-palm-100 text-palm-900 px-3 sm:px-4 py-1 text-[11px] sm:text-xs font-extrabold tracking-wide border border-palm-200 font-mono">
-                TAX INVOICE SLIP #{order.ref}
+                INVOICE SLIP #{order.ref}
               </div>
             </div>
 
@@ -435,10 +435,12 @@ export function OrderReceiptModal({ order, open, onClose }: Props) {
                   <span className="font-semibold">- {rs(discount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-palm-600">
-                <span>GST / Tax (5%):</span>
-                <span className="font-semibold">{rs(order.tax)}</span>
-              </div>
+              {order.tax > 0 && (
+                <div className="flex justify-between text-palm-600">
+                  <span>GST / Tax:</span>
+                  <span className="font-semibold">{rs(order.tax)}</span>
+                </div>
+              )}
               <div className="flex justify-between gap-2 text-palm-600">
                 <span>Delivery Charges:</span>
                 <span className="font-semibold text-right">{deliveryFeeLabel}</span>

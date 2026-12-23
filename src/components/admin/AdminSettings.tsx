@@ -1,6 +1,6 @@
 import type { AdminDashboardContext } from './AdminContext';
 import type { PaymentMethodSetting } from '@/types';
-import { AdminContactSettings, AdminPasswordSettings } from './AdminStoreExtras';
+import { AdminContactSettings, AdminOrderSound, AdminPasswordSettings, AdminStoreHours } from './AdminStoreExtras';
 type AdminPanelProps = { context: AdminDashboardContext };
 
 export function AdminSettings({ context }: AdminPanelProps) {
@@ -226,6 +226,10 @@ export function AdminSettings({ context }: AdminPanelProps) {
               </div>
 
               <AdminContactSettings settings={context.settings} onSaveSettings={context.onSaveSettings} showToast={showToast} />
+
+              <AdminStoreHours settings={context.settings} onSaveSettings={context.onSaveSettings} showToast={showToast} />
+
+              <AdminOrderSound showToast={showToast} />
 
               <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">

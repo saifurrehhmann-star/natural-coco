@@ -237,6 +237,22 @@ export interface StoreSettings {
   promiseStrip?: string[];
   /** "+" quick-add button on product cards. Not set: shown. */
   quickAddEnabled?: boolean;
+  /** Daily ordering hours (Pakistan time). Not set or switched off: orders are taken all day. */
+  storeHours?: StoreHours;
+}
+
+/** Daily ordering hours, edited in Admin → Settings. */
+export interface StoreHours {
+  /** Off: the store takes orders all day (unless closedNow). */
+  enabled: boolean;
+  /** "HH:MM", 24-hour, Pakistan time. */
+  open: string;
+  /** "HH:MM"; earlier than open means the store closes after midnight. */
+  close: string;
+  /** Manual switch: closes the store right now, whatever the hours. */
+  closedNow: boolean;
+  /** Optional custom notice; empty uses the built-in one with the hours. */
+  closedMessage: string;
 }
 
 /** A customer's own order, as shown under "My Orders". */

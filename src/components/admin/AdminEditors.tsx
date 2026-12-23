@@ -1354,10 +1354,12 @@ export function OrderEditorModal({
                 <span>Subtotal</span>
                 <span>{rs(order.itemsTotal)}</span>
               </div>
-              <div className="flex justify-between">
-                <span>Tax</span>
-                <span>{rs(order.tax)}</span>
-              </div>
+              {order.tax > 0 && (
+                <div className="flex justify-between">
+                  <span>Tax</span>
+                  <span>{rs(order.tax)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Delivery Fee</span>
                 <span>{rs(order.deliveryFee)}</span>

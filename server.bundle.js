@@ -89,7 +89,6 @@ var DEFAULT_PAYMENT_METHODS = [
 ];
 
 // src/pricing.ts
-var TAX_RATE = 0.05;
 var VOUCHERS = {
   COCO10: 0.1
 };
@@ -113,12 +112,12 @@ function computePricing({
 }) {
   const voucher = normalizeVoucher(voucherCode);
   const discount = voucher ? Math.round(subtotal * VOUCHERS[voucher]) : 0;
-  const tax = Math.round(subtotal * TAX_RATE);
+  const tax = 0;
   const feePending = !isPickup && (method?.deliveryFee === null || method?.deliveryFee === void 0) && !!method;
   const baseFee = isPickup || feePending ? 0 : Math.max(0, Number(method?.deliveryFee) || 0);
   const freeShipping = baseFee > 0 && freeShippingThreshold > 0 && subtotal >= freeShippingThreshold;
   const deliveryFee = freeShipping ? 0 : baseFee;
-  const total = Math.max(0, subtotal + tax + deliveryFee - discount);
+  const total = Math.max(0, subtotal + deliveryFee - discount);
   return { subtotal, discount, voucherCode: voucher, tax, deliveryFee, feePending, freeShipping, total };
 }
 function cartItemUnitPrice(item) {
@@ -620,6 +619,54 @@ var INITIAL_PRODUCTS = [
 var PROMISE_STRIP_SIZE = 3;
 var PROMISE_STRIP_MAX_LENGTH = 80;
 
+// src/utils/storeHours.ts
+var DEFAULT_STORE_HOURS = {
+  enabled: false,
+  open: "11:00",
+  close: "00:30",
+  closedNow: false,
+  closedMessage: ""
+};
+var TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+function isValidTime(value) {
+  return typeof value === "string" && TIME.test(value);
+}
+function toMinutes(value) {
+  const [h, m] = value.split(":").map(Number);
+  return h * 60 + m;
+}
+function pakistanMinutes(now = /* @__PURE__ */ new Date()) {
+  return (now.getUTCHours() * 60 + now.getUTCMinutes() + 5 * 60) % (24 * 60);
+}
+function formatTime(value) {
+  if (!isValidTime(value)) return value;
+  const [h, m] = value.split(":").map(Number);
+  const suffix = h < 12 ? "AM" : "PM";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+function resolveStoreHours(hours) {
+  return { ...DEFAULT_STORE_HOURS, ...hours || {} };
+}
+function isStoreOpen(hours, now = /* @__PURE__ */ new Date()) {
+  const h = resolveStoreHours(hours);
+  if (h.closedNow) return false;
+  if (!h.enabled || !isValidTime(h.open) || !isValidTime(h.close)) return true;
+  const open = toMinutes(h.open);
+  const close = toMinutes(h.close);
+  if (open === close) return true;
+  const current = pakistanMinutes(now);
+  return open < close ? current >= open && current < close : current >= open || current < close;
+}
+function storeClosedMessage(hours) {
+  const h = resolveStoreHours(hours);
+  if (h.closedMessage?.trim()) return h.closedMessage.trim();
+  if (h.enabled && isValidTime(h.open) && isValidTime(h.close) && h.open !== h.close) {
+    return `Store closed \u2014 we take orders daily from ${formatTime(h.open)} to ${formatTime(h.close)}.`;
+  }
+  return "Store closed \u2014 we are not taking orders right now. Please check back soon.";
+}
+
 // server/images.ts
 import { createHash } from "node:crypto";
 
@@ -973,7 +1020,9 @@ var settingsSchema = new Schema8(
     // Not set until the admin saves it: the website then shows the built-in lines.
     promiseStrip: { type: [String], default: void 0 },
     // "+" quick-add button on product cards (off: customers open the product to add it).
-    quickAddEnabled: { type: Boolean, default: true }
+    quickAddEnabled: { type: Boolean, default: true },
+    // Daily ordering hours (Pakistan time). Not set: orders are taken all day.
+    storeHours: { type: Schema8.Types.Mixed, default: void 0 }
   },
   { timestamps: true }
 );
@@ -1446,6 +1495,19 @@ app.put("/api/settings", requireAdmin, async (req, res) => {
   if ("customHeadScript" in body) updates.customHeadScript = text(body.customHeadScript, 2e4);
   if ("trackingEnabled" in body) updates.trackingEnabled = body.trackingEnabled !== false;
   if ("quickAddEnabled" in body) updates.quickAddEnabled = body.quickAddEnabled !== false;
+  if ("storeHours" in body) {
+    const raw = body.storeHours && typeof body.storeHours === "object" ? body.storeHours : {};
+    if (!isValidTime(raw.open) || !isValidTime(raw.close)) {
+      return res.status(400).json({ error: "Please choose a valid opening and closing time." });
+    }
+    updates.storeHours = {
+      enabled: raw.enabled === true,
+      open: raw.open,
+      close: raw.close,
+      closedNow: raw.closedNow === true,
+      closedMessage: text(raw.closedMessage, 200)
+    };
+  }
   if ("freeShippingThreshold" in body) {
     const threshold = Number(body.freeShippingThreshold);
     if (!Number.isFinite(threshold) || threshold < 0) {
@@ -1816,6 +1878,7 @@ app.post("/api/orders", async (req, res) => {
     }
   }
   const settings = withSettingDefaults(await Settings_default.findOne().lean());
+  if (!isStoreOpen(settings.storeHours)) throw new HttpError(403, storeClosedMessage(settings.storeHours));
   const method = enabledPaymentMethods(settings).find((m) => m.id === body.paymentMethodId);
   if (!method) throw new OrderValidationError("Please choose an available payment method.");
   const isPickup = mode === "pickup";
@@ -2159,7 +2222,7 @@ function orderEmailHtml(order, heading, intro, extra = "") {
         ${items}
         <tr><td colspan="2" style="border-top:1px solid #e2e8f0"></td></tr>
         ${order.discount ? row("Discount", "- " + rupees(order.discount)) : ""}
-        ${row("GST", rupees(order.tax))}
+        ${order.tax > 0 ? row("GST", rupees(order.tax)) : ""}
         ${row("Delivery", fee)}
         ${row("Total", rupees(order.total), true)}
       </table>

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Bell, KeyRound, Plus, Save, Share2, Sparkles } from 'lucide-react';
-import type { StoreSettings } from '@/types';
+import { Bell, Clock, KeyRound, Plus, Save, Share2, Sparkles, Volume2 } from 'lucide-react';
+import type { StoreHours, StoreSettings } from '@/types';
 import { changeAdminPassword } from '@/api';
+import { formatTime, isStoreOpen, pakistanMinutes, resolveStoreHours, storeClosedMessage } from '@/utils/storeHours';
+import { loadOrderSound, playOrderSound, saveOrderSound, stopOrderSound, type OrderSoundSettings } from '@/utils/orderSound';
 import { DEFAULT_PROMISE_STRIP, PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE, promiseStripLines } from '@/utils/promiseStrip';
 
 interface Props {
@@ -190,6 +192,191 @@ export function AdminQuickAddToggle({ settings, onSaveSettings, showToast }: Pro
         <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
       </button>
     </section>
+  );
+}
+
+/** Daily ordering hours (Pakistan time) and a manual "closed now" switch, with their own Save button. */
+export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) {
+  const [hours, setHours] = useState<StoreHours>(() => resolveStoreHours(settings.storeHours));
+  const [saving, setSaving] = useState(false);
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    setHours(resolveStoreHours(settings.storeHours));
+  }, [settings.storeHours]);
+
+  // Refreshes the "right now" line every half minute.
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const update = (patch: Partial<StoreHours>) => setHours((current) => ({ ...current, ...patch }));
+  const saved = resolveStoreHours(settings.storeHours);
+  const openNow = isStoreOpen(saved);
+  const minutes = pakistanMinutes();
+  const nowLabel = formatTime(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
+
+  const save = async () => {
+    if (!onSaveSettings) return;
+    if (!hours.open || !hours.close) return showToast('⚠️ Please choose both an opening and a closing time.', 5000);
+    setSaving(true);
+    try {
+      await onSaveSettings({ storeHours: { ...hours, closedMessage: hours.closedMessage.trim() } });
+      showToast(
+        hours.closedNow
+          ? 'Store is now CLOSED. Customers cannot place orders until you switch it back on.'
+          : hours.enabled
+            ? `Store timing saved: orders are taken daily from ${formatTime(hours.open)} to ${formatTime(hours.close)}.`
+            : 'Store timing is off: orders are taken all day.',
+        6000
+      );
+    } catch {
+      /* the error is already shown in the toast */
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
+        <div className="flex items-center gap-2">
+          <Clock size={18} className="text-palm-700" />
+          <div>
+            <h3 className="font-display text-base font-extrabold text-palm-900">Store Timing</h3>
+            <p className="text-xs text-palm-500">Orders are accepted only during these hours (Pakistan time). Outside them the website shows "Store closed".</p>
+          </div>
+        </div>
+        <button type="button" onClick={save} disabled={saving} className="btn-primary flex items-center gap-1.5 px-4 py-2 text-xs font-bold disabled:opacity-50">
+          <Save size={14} />
+          {saving ? 'Saving...' : 'Save Timing'}
+        </button>
+      </div>
+
+      <p className={`rounded-xl px-3 py-2 text-xs font-bold ${openNow ? 'bg-palm-50 text-palm-800' : 'bg-coral-50 text-coral-700'}`}>
+        Right now ({nowLabel} Pakistan time): {openNow ? 'OPEN — customers can place orders.' : 'CLOSED — customers cannot place orders.'}
+      </p>
+
+      <SwitchRow
+        label="Use store timing"
+        description={hours.enabled ? 'On: orders only between the opening and closing time.' : 'Off: orders are taken all day.'}
+        checked={hours.enabled}
+        onChange={(enabled) => update({ enabled })}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-bold text-palm-700">
+          <span>Opening time</span>
+          <input type="time" value={hours.open} onChange={(e) => update({ open: e.target.value })} disabled={!hours.enabled} className="checkout-input mt-1.5 py-2 text-base sm:text-xs disabled:opacity-50" />
+        </label>
+        <label className="text-xs font-bold text-palm-700">
+          <span>Closing time</span>
+          <input type="time" value={hours.close} onChange={(e) => update({ close: e.target.value })} disabled={!hours.enabled} className="checkout-input mt-1.5 py-2 text-base sm:text-xs disabled:opacity-50" />
+          <span className="mt-1 block text-[11px] font-medium text-palm-500">A closing time after midnight works too, e.g. 11:00 AM to 12:30 AM.</span>
+        </label>
+      </div>
+
+      <SwitchRow
+        label="Close the store now"
+        description={hours.closedNow ? 'On: the store is closed (holiday, stock finished…) until you switch this off.' : 'Off: the timing above decides when the store is open.'}
+        checked={hours.closedNow}
+        onChange={(closedNow) => update({ closedNow })}
+        danger
+      />
+
+      <label className="block text-xs font-bold text-palm-700">
+        <span>Message shown when closed (optional)</span>
+        <input
+          value={hours.closedMessage}
+          maxLength={200}
+          onChange={(e) => update({ closedMessage: e.target.value })}
+          placeholder={storeClosedMessage({ ...hours, closedMessage: '' })}
+          className="checkout-input mt-1.5 py-2 text-base sm:text-xs"
+        />
+        <span className="mt-1 block text-[11px] font-medium text-palm-500">Leave empty to show the message above with your timing.</span>
+      </label>
+    </section>
+  );
+}
+
+/** How the admin panel rings for a new order on this device. Saved in this browser only. */
+export function AdminOrderSound({ showToast }: Pick<Props, 'showToast'>) {
+  const [sound, setSound] = useState<OrderSoundSettings>(loadOrderSound);
+
+  const update = (patch: Partial<OrderSoundSettings>) => {
+    const next = { ...sound, ...patch };
+    setSound(next);
+    saveOrderSound(next);
+    stopOrderSound();
+  };
+
+  const test = () => {
+    if (!sound.enabled) return showToast('Sound is off. Switch it on to hear the alert.');
+    playOrderSound(sound);
+    if (sound.repeat === 'until') showToast('Ringing… click or tap anywhere to stop.', 4000);
+  };
+
+  return (
+    <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
+        <div className="flex items-center gap-2">
+          <Volume2 size={18} className="text-palm-700" />
+          <div>
+            <h3 className="font-display text-base font-extrabold text-palm-900">New Order Sound</h3>
+            <p className="text-xs text-palm-500">Rings when a new order arrives while this admin panel is open. Saved on this device only, changes apply at once.</p>
+          </div>
+        </div>
+        <button type="button" onClick={test} className="rounded-full border border-palm-300 px-4 py-2 text-xs font-bold text-palm-800 hover:bg-palm-50 cursor-pointer">
+          ▶ Test Sound
+        </button>
+      </div>
+
+      <SwitchRow label="Sound on" description={sound.enabled ? 'On: a new order rings on this device.' : 'Off: only the on-screen message is shown.'} checked={sound.enabled} onChange={(enabled) => update({ enabled })} />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-bold text-palm-700">
+          <span>Volume</span>
+          <select value={sound.volume} onChange={(e) => update({ volume: e.target.value as OrderSoundSettings['volume'] })} disabled={!sound.enabled} className="checkout-input mt-1.5 py-2 text-base sm:text-xs disabled:opacity-50">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High (loud)</option>
+          </select>
+        </label>
+        <label className="text-xs font-bold text-palm-700">
+          <span>How long it rings</span>
+          <select value={sound.repeat} onChange={(e) => update({ repeat: e.target.value as OrderSoundSettings['repeat'] })} disabled={!sound.enabled} className="checkout-input mt-1.5 py-2 text-base sm:text-xs disabled:opacity-50">
+            <option value="once">Once</option>
+            <option value="three">3 times</option>
+            <option value="until">Keep ringing until I click (max 3 min)</option>
+          </select>
+        </label>
+      </div>
+      <p className="text-[11px] font-medium text-palm-500">
+        Tip: keep the admin panel open in a browser tab (it can be in the background) and the device's volume up. New orders are checked every 30 seconds.
+      </p>
+    </section>
+  );
+}
+
+function SwitchRow({ label, description, checked, onChange, danger }: { label: string; description: string; checked: boolean; onChange: (value: boolean) => void; danger?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-palm-100 bg-cream-50/60 px-3.5 py-3">
+      <div>
+        <p className="text-sm font-extrabold text-palm-900">{label}</p>
+        <p className="text-xs text-palm-500">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition ${checked ? (danger ? 'bg-coral-500' : 'bg-palm-600') : 'bg-palm-200'}`}
+      >
+        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+      </button>
+    </div>
   );
 }
 

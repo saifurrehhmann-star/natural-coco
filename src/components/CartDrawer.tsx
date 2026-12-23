@@ -37,6 +37,8 @@ interface Props {
   onRemove: (key: string) => void;
   onCheckout: () => void;
   onEditItem: (p: Product) => void;
+  /** Set while the store is closed: checkout is disabled and this notice is shown. */
+  closedNotice?: string | null;
 }
 
 const UPSERT_IDS = ['x-cookie', 'x-water'];
@@ -55,6 +57,7 @@ export function CartDrawer({
   onRemove,
   onCheckout,
   onEditItem,
+  closedNotice,
 }: Props) {
   const [voucher, setVoucher] = useState(voucherCode ?? '');
   const [attemptedVoucher, setAttemptedVoucher] = useState<string | null>(voucherCode);
@@ -71,7 +74,7 @@ export function CartDrawer({
     freeShippingThreshold: settings?.freeShippingThreshold,
     voucherCode,
   });
-  const { deliveryFee, tax, discount, total } = pricing;
+  const { deliveryFee, discount, total } = pricing;
 
   const applyVoucher = () => {
     const code = voucher.trim().toUpperCase() || null;
@@ -258,7 +261,6 @@ export function CartDrawer({
             {discount > 0 && (
               <Line label="Discount" value={`- ${rs(discount)}`} accent />
             )}
-            <Line label="GST (5%)" value={rs(tax)} />
             <Line
               label={location.mode === 'pickup' ? 'Pickup' : 'Delivery Charges'}
               value={
@@ -273,8 +275,13 @@ export function CartDrawer({
               <span className="text-base font-extrabold text-palm-900">Total Payable</span>
               <span className="text-xl font-extrabold text-coral-600">{rs(total)}</span>
             </div>
-            <button onClick={onCheckout} className="btn-primary mt-3 w-full py-4">
-              Checkout <ArrowRight size={18} />
+            {closedNotice && (
+              <p role="status" className="mt-3 rounded-xl bg-coral-50 border border-coral-200 px-3 py-2 text-xs font-semibold text-coral-700">
+                {closedNotice}
+              </p>
+            )}
+            <button onClick={onCheckout} disabled={!!closedNotice} className="btn-primary mt-3 w-full py-4 disabled:opacity-50">
+              {closedNotice ? 'Store Closed' : <>Checkout <ArrowRight size={18} /></>}
             </button>
           </div>
         )}

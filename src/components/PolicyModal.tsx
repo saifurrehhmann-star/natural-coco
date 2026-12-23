@@ -65,7 +65,7 @@ function termsSections(store: string, contact: string, freeShippingThreshold?: n
       points: [
         `${store} currently delivers within Karachi only.`,
         'An order is confirmed once we accept it. We may contact you to confirm details, and we may cancel an order if a product is unavailable or the details cannot be confirmed.',
-        'Prices are in Pakistani Rupees and include the GST shown at checkout. Prices and availability can change without notice.',
+        'Prices are in Pakistani Rupees. Prices and availability can change without notice.',
       ],
     },
     {

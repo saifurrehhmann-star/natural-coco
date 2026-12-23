@@ -219,7 +219,7 @@ export function OrderConfirmation({ order, onClose, whatsapp, paymentMethods }: 
           <div className="mt-4 rounded-2xl bg-white p-4 shadow-soft">
             <div className="flex items-center gap-2 text-palm-900">
               <Receipt size={18} className="text-palm-600" />
-              <h3 className="text-sm font-bold uppercase tracking-wider">Tax Invoice</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider">Invoice</h3>
             </div>
             <div className="mt-3 space-y-1 border-b border-dashed border-palm-200 pb-3 text-sm">
               {order.items.map((i) => (
@@ -238,7 +238,7 @@ export function OrderConfirmation({ order, onClose, whatsapp, paymentMethods }: 
               {!!order.discount && order.discount > 0 && (
                 <Row label={`Discount${order.voucherCode ? ` (${order.voucherCode})` : ''}`} value={`- ${rs(order.discount)}`} />
               )}
-              <Row label="GST (5%)" value={rs(order.tax)} />
+              {order.tax > 0 && <Row label="GST" value={rs(order.tax)} />}
               <Row
                 label={isPickup ? 'Pickup' : 'Delivery Fee'}
                 value={

@@ -75,6 +75,7 @@ import { AdminSettings } from './AdminSettings';
 import { AdminAnalytics } from './AdminAnalytics';
 import { BannerSlideEditor, SidebarItem, NaturaMetricCard, NaturaActionCard, ProductEditorModal, CategoryEditorModal, OrderEditorModal, CustomerEditorModal, CustomerOrdersModal } from './AdminEditors';
 import { PRESET_IMAGES } from './constants';
+import { playOrderSound, stopOrderSound } from '@/utils/orderSound';
 
 interface Props {
   open: boolean;
@@ -274,16 +275,19 @@ export function AdminDashboard({
     toastTimer.current = window.setTimeout(() => setToastMessage(null), duration);
   };
 
-  // Check for new orders every 30 seconds while the panel is open and visible.
+  // Check for new orders every 30 seconds while the panel is open, also when its tab is in
+  // the background (the browser may slow this to once a minute), so the alert still rings.
   useEffect(() => {
     if (!open || !onRefreshOrders) return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void onRefreshOrders();
-    }, 30_000);
+    const id = window.setInterval(() => void onRefreshOrders(), 30_000);
     return () => window.clearInterval(id);
   }, [open, onRefreshOrders]);
 
-  // Announce orders created after the panel was opened (toast + short chime), once each.
+  useEffect(() => {
+    if (!open) stopOrderSound();
+  }, [open]);
+
+  // Announce orders created after the panel was opened (toast + alert sound), once each.
   const panelOpenedAt = useRef(Date.now());
   const announcedRefs = useRef(new Set<string>());
   useEffect(() => {
@@ -303,19 +307,7 @@ export function AdminDashboard({
         : `🛎️ ${fresh.length} new orders received`,
       8000
     );
-    try {
-      const audio = new AudioContext();
-      const tone = audio.createOscillator();
-      const gain = audio.createGain();
-      tone.frequency.value = 880;
-      gain.gain.setValueAtTime(0.15, audio.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.6);
-      tone.connect(gain).connect(audio.destination);
-      tone.start();
-      tone.stop(audio.currentTime + 0.6);
-    } catch {
-      /* sound not available */
-    }
+    playOrderSound();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders]);
 

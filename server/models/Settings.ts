@@ -29,6 +29,8 @@ const settingsSchema = new Schema<StoreSettings>(
     promiseStrip: { type: [String], default: undefined },
     // "+" quick-add button on product cards (off: customers open the product to add it).
     quickAddEnabled: { type: Boolean, default: true },
+    // Daily ordering hours (Pakistan time). Not set: orders are taken all day.
+    storeHours: { type: Schema.Types.Mixed, default: undefined },
   },
   { timestamps: true }
 );

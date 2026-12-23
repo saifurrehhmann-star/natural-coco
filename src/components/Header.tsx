@@ -19,6 +19,8 @@ interface Props {
   onOpenAuth: () => void;
   onLogoutAdmin?: () => void;
   onLogoutCustomer?: () => void;
+  /** Shown as a strip under the header while the store is closed. */
+  closedNotice?: string | null;
 }
 
 export function Header({
@@ -34,6 +36,7 @@ export function Header({
   onOpenAuth,
   onLogoutAdmin,
   onLogoutCustomer,
+  closedNotice,
 }: Props) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -191,6 +194,12 @@ export function Header({
           </button>
         </div>
       </div>
+
+      {closedNotice && (
+        <div role="status" className="bg-coral-500 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold text-white">
+          {closedNotice}
+        </div>
+      )}
 
       {/* mobile menu backdrop + drawer */}
       {menuOpen && (
