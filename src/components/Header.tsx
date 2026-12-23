@@ -6,6 +6,9 @@ import { activeCityName, getEta } from '@/state';
 import { cn } from '@/utils/cn';
 import { useCloseOnBack } from '@/utils/backButton';
 
+/** Size of the "store closed" strip; shared by the strip and its spacer so both are the same height. */
+const CLOSED_STRIP = 'px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold';
+
 interface Props {
   location: LocationState;
   cartCount: number;
@@ -61,6 +64,7 @@ export function Header({
   const cityName = activeCityName(location);
 
   return (
+    <>
     <header
       className={cn(
         'fixed inset-x-0 top-0 z-50 transition-all duration-300',
@@ -196,7 +200,7 @@ export function Header({
       </div>
 
       {closedNotice && (
-        <div role="status" className="bg-coral-500 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold text-white">
+        <div role="status" className={cn('bg-coral-500 text-white', CLOSED_STRIP)}>
           {closedNotice}
         </div>
       )}
@@ -325,5 +329,13 @@ export function Header({
         </>
       )}
     </header>
+    {/* The header is fixed, so this invisible copy of the strip pushes the page down by
+        exactly the strip's height (also when it wraps to two lines) and the banner is not covered. */}
+    {closedNotice && (
+      <div aria-hidden="true" className={cn('invisible', CLOSED_STRIP)}>
+        {closedNotice}
+      </div>
+    )}
+    </>
   );
 }
