@@ -426,6 +426,31 @@ export function useStoreData(isAdmin: boolean) {
     refreshData();
   }, [refreshData, isAdmin]);
 
+  // Open storefront pages pick up the admin's changes (store timing, "close now", texts)
+  // without a reload: settings are re-read every 30 seconds while the tab is visible,
+  // and right away when the customer comes back to the tab. The admin's own saves
+  // already update this state, so the admin panel is not polled.
+  useEffect(() => {
+    if (isAdmin) return;
+    const refreshSettings = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const set = await fetchStoreSettings();
+      if (!set) return;
+      setSettings((prev) => {
+        const next = { ...prev, ...set };
+        // Same values: keep the old object so nothing re-renders or re-initializes.
+        return JSON.stringify(next) === JSON.stringify(prev) ? prev : next;
+      });
+    };
+    const id = window.setInterval(refreshSettings, 30_000);
+    const onVisible = () => void refreshSettings();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isAdmin]);
+
   /** Re-reads only the orders (the admin panel checks for new orders in the background). */
   const refreshOrders = useCallback(async () => {
     if (!isAdminRef.current) return;

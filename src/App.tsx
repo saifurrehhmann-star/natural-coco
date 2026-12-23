@@ -199,11 +199,23 @@ export default function App() {
     })).filter((group) => group.products.length > 0);
   }, [categories, products, location]);
 
-  // Initialize tracking pixels & Google Analytics
+  // Initialize tracking pixels & Google Analytics. Keyed on the tracking fields only:
+  // settings are re-read in the background (store timing etc.), and other changes must
+  // not reload the pixels or count an extra page view.
+  const trackingKey = JSON.stringify([
+    settings.trackingEnabled,
+    settings.googleAnalyticsId,
+    settings.googleTagManagerId,
+    settings.googleSiteVerification,
+    settings.metaPixelId,
+    settings.tiktokPixelId,
+    settings.customHeadScript,
+  ]);
   useEffect(() => {
     initializeTracking(settings);
     trackPageView();
-  }, [settings]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackingKey]);
 
   const openProduct = useCallback((p: Product) => {
     setActiveProduct(p);
