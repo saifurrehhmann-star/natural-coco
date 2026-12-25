@@ -58,9 +58,16 @@ export function isStoreOpen(hours?: Partial<StoreHours> | null, now: Date = new 
   return open < close ? current >= open && current < close : current >= open || current < close;
 }
 
-/** The notice shown to customers while the store is closed. */
+/** Shown while the admin has the shift switched OFF (the "closedNow" switch). */
+export const SHIFT_OFF_MESSAGE = 'We are not taking any orders right now, please try after some time.';
+
+/**
+ * The notice shown to customers while the store is closed: the shift-off message when the
+ * admin switched the shift OFF, otherwise the admin's own message or the store timing.
+ */
 export function storeClosedMessage(hours?: Partial<StoreHours> | null): string {
   const h = resolveStoreHours(hours);
+  if (h.closedNow) return SHIFT_OFF_MESSAGE;
   if (h.closedMessage?.trim()) return h.closedMessage.trim();
   if (h.enabled && isValidTime(h.open) && isValidTime(h.close) && h.open !== h.close) {
     return `Store closed — we take orders daily from ${formatTime(h.open)} to ${formatTime(h.close)}.`;

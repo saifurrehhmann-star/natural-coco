@@ -3,6 +3,7 @@ import { Bell, Clock, KeyRound, Plus, Save, Share2, Sparkles, Volume2 } from 'lu
 import type { StoreHours, StoreSettings } from '@/types';
 import { changeAdminPassword } from '@/api';
 import { formatTime, isStoreOpen, pakistanMinutes, resolveStoreHours, storeClosedMessage } from '@/utils/storeHours';
+import { cn } from '@/utils/cn';
 import { loadOrderSound, playOrderSound, saveOrderSound, stopOrderSound, type OrderSoundSettings } from '@/utils/orderSound';
 import { DEFAULT_PROMISE_STRIP, PROMISE_STRIP_MAX_LENGTH, PROMISE_STRIP_SIZE, promiseStripLines } from '@/utils/promiseStrip';
 
@@ -214,6 +215,7 @@ export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) 
   const update = (patch: Partial<StoreHours>) => setHours((current) => ({ ...current, ...patch }));
   const saved = resolveStoreHours(settings.storeHours);
   const openNow = isStoreOpen(saved);
+  const closedReason = saved.closedNow ? 'Shift is OFF.' : 'outside store timing.';
   const minutes = pakistanMinutes();
   const nowLabel = formatTime(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
 
@@ -222,11 +224,10 @@ export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) 
     if (!hours.open || !hours.close) return showToast('⚠️ Please choose both an opening and a closing time.', 5000);
     setSaving(true);
     try {
-      await onSaveSettings({ storeHours: { ...hours, closedMessage: hours.closedMessage.trim() } });
+      // The shift is switched on its own (instantly), so keep its saved state here.
+      await onSaveSettings({ storeHours: { ...hours, closedNow: saved.closedNow, closedMessage: hours.closedMessage.trim() } });
       showToast(
-        hours.closedNow
-          ? 'Store is now CLOSED. Customers cannot place orders until you switch it back on.'
-          : hours.enabled
+        hours.enabled
             ? `Store timing saved: orders are taken daily from ${formatTime(hours.open)} to ${formatTime(hours.close)}.`
             : 'Store timing is off: orders are taken all day.',
         6000
@@ -255,7 +256,7 @@ export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) 
       </div>
 
       <p className={`rounded-xl px-3 py-2 text-xs font-bold ${openNow ? 'bg-palm-50 text-palm-800' : 'bg-coral-50 text-coral-700'}`}>
-        Right now ({nowLabel} Pakistan time): {openNow ? 'OPEN — customers can place orders.' : 'CLOSED — customers cannot place orders.'}
+        Right now ({nowLabel} Pakistan time): {openNow ? 'OPEN — customers can place orders.' : `CLOSED — customers cannot place orders: ${closedReason}`}
       </p>
 
       <SwitchRow
@@ -277,26 +278,80 @@ export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) 
         </label>
       </div>
 
-      <SwitchRow
-        label="Close the store now"
-        description={hours.closedNow ? 'On: the store is closed (holiday, stock finished…) until you switch this off.' : 'Off: the timing above decides when the store is open.'}
-        checked={hours.closedNow}
-        onChange={(closedNow) => update({ closedNow })}
-        danger
-      />
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-palm-100 bg-cream-50/60 px-3.5 py-3">
+        <div>
+          <p className="text-sm font-extrabold text-palm-900">Shift</p>
+          <p className="text-xs text-palm-500">
+            {saved.closedNow
+              ? 'OFF: no orders are taken, even inside the timing. Customers see "We are not taking any orders right now".'
+              : 'ON: orders are taken during the store timing. Turn it OFF when you are too busy.'}{' '}
+            Saved at once; the same button is at the top of the admin panel.
+          </p>
+        </div>
+        <AdminShiftButton settings={settings} onSaveSettings={onSaveSettings} showToast={showToast} />
+      </div>
 
       <label className="block text-xs font-bold text-palm-700">
-        <span>Message shown when closed (optional)</span>
+        <span>Message shown outside store timing (optional)</span>
         <input
           value={hours.closedMessage}
           maxLength={200}
           onChange={(e) => update({ closedMessage: e.target.value })}
-          placeholder={storeClosedMessage({ ...hours, closedMessage: '' })}
+          placeholder={storeClosedMessage({ ...hours, closedNow: false, closedMessage: '' })}
           className="checkout-input mt-1.5 py-2 text-base sm:text-xs"
         />
-        <span className="mt-1 block text-[11px] font-medium text-palm-500">Leave empty to show the message above with your timing.</span>
+        <span className="mt-1 block text-[11px] font-medium text-palm-500">Leave empty to show the message above with your timing. When the shift is OFF customers see: "We are not taking any orders right now, please try after some time."</span>
       </label>
     </section>
+  );
+}
+
+/**
+ * One-tap "Shift ON / OFF" switch (the store's closedNow setting). OFF: the website takes no
+ * orders, whatever the timing. Saved immediately; turning it OFF asks for confirmation.
+ */
+export function AdminShiftButton({ settings, onSaveSettings, showToast }: Props) {
+  const hours = resolveStoreHours(settings.storeHours);
+  const on = !hours.closedNow;
+  const [saving, setSaving] = useState(false);
+
+  const toggle = async () => {
+    if (!onSaveSettings || saving) return;
+    if (on && !window.confirm('Turn the shift OFF?\n\nCustomers will not be able to place orders until you turn it back ON.')) return;
+    setSaving(true);
+    try {
+      await onSaveSettings({ storeHours: { ...hours, closedNow: on } });
+      const outsideTiming = !on && !isStoreOpen({ ...hours, closedNow: false });
+      showToast(
+        on
+          ? '🔴 Shift OFF — the website is not taking orders.'
+          : outsideTiming
+            ? `🟢 Shift ON — orders start at the opening time (${formatTime(hours.open)}).`
+            : '🟢 Shift ON — the website is taking orders again.',
+        6000
+      );
+    } catch {
+      /* the error is already shown in the toast */
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={saving || !onSaveSettings}
+      aria-label={on ? 'Shift ON — tap to turn the shift off' : 'Shift OFF — tap to turn the shift on'}
+      title={on ? 'Orders are being taken. Tap to stop taking orders.' : 'Not taking orders. Tap to start taking orders.'}
+      className={cn(
+        'flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-extrabold transition disabled:opacity-60',
+        on ? 'border border-palm-200 bg-palm-50 text-palm-800 hover:bg-palm-100' : 'bg-coral-500 text-white shadow-soft hover:bg-coral-600'
+      )}
+    >
+      <span className={cn('h-2.5 w-2.5 rounded-full', on ? 'bg-palm-500 animate-pulse' : 'bg-white')} />
+      {saving ? 'Saving…' : on ? 'Shift ON' : 'Shift OFF'}
+    </button>
   );
 }
 
@@ -359,7 +414,7 @@ export function AdminOrderSound({ showToast }: Pick<Props, 'showToast'>) {
   );
 }
 
-function SwitchRow({ label, description, checked, onChange, danger }: { label: string; description: string; checked: boolean; onChange: (value: boolean) => void; danger?: boolean }) {
+function SwitchRow({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-palm-100 bg-cream-50/60 px-3.5 py-3">
       <div>
@@ -372,7 +427,7 @@ function SwitchRow({ label, description, checked, onChange, danger }: { label: s
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition ${checked ? (danger ? 'bg-coral-500' : 'bg-palm-600') : 'bg-palm-200'}`}
+        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition ${checked ? 'bg-palm-600' : 'bg-palm-200'}`}
       >
         <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
       </button>

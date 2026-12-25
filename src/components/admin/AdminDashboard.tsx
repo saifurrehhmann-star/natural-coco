@@ -76,6 +76,7 @@ import { AdminAnalytics } from './AdminAnalytics';
 import { BannerSlideEditor, SidebarItem, NaturaMetricCard, NaturaActionCard, ProductEditorModal, CategoryEditorModal, OrderEditorModal, CustomerEditorModal, CustomerOrdersModal } from './AdminEditors';
 import { PRESET_IMAGES } from './constants';
 import { playOrderSound, stopOrderSound } from '@/utils/orderSound';
+import { AdminShiftButton } from './AdminStoreExtras';
 
 interface Props {
   open: boolean;
@@ -780,6 +781,7 @@ export function AdminDashboard({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {settings && onSaveSettings && <AdminShiftButton settings={settings} onSaveSettings={onSaveSettings} showToast={showToast} />}
             <button
               onClick={async () => {
                 await onRefresh();

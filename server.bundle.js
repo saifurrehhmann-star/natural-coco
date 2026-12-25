@@ -658,8 +658,10 @@ function isStoreOpen(hours, now = /* @__PURE__ */ new Date()) {
   const current = pakistanMinutes(now);
   return open < close ? current >= open && current < close : current >= open || current < close;
 }
+var SHIFT_OFF_MESSAGE = "We are not taking any orders right now, please try after some time.";
 function storeClosedMessage(hours) {
   const h = resolveStoreHours(hours);
+  if (h.closedNow) return SHIFT_OFF_MESSAGE;
   if (h.closedMessage?.trim()) return h.closedMessage.trim();
   if (h.enabled && isValidTime(h.open) && isValidTime(h.close) && h.open !== h.close) {
     return `Store closed \u2014 we take orders daily from ${formatTime(h.open)} to ${formatTime(h.close)}.`;
