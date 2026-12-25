@@ -760,7 +760,7 @@ export function AdminDashboard({
             >
               <Menu size={18} />
             </button>
-            <span className="text-xs font-semibold text-palm-500 truncate">
+            <span className="hidden sm:inline text-xs font-semibold text-palm-500 truncate">
               <span className="hidden min-[420px]:inline">
                 Admin Portal <span className="mx-1 text-palm-300">/</span>{' '}
               </span>

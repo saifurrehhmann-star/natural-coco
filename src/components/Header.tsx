@@ -115,13 +115,13 @@ export function Header({
         </nav>
 
         {/* right cluster */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="flex items-center gap-1 min-[380px]:gap-1.5 sm:gap-2 min-w-0">
           <button
             onClick={() => {
               setMenuOpen(false);
               onOpenLocation();
             }}
-            className="group flex h-10 items-center gap-1 sm:gap-1.5 rounded-full border border-palm-200 bg-white/90 px-2.5 sm:px-3 text-xs font-semibold text-palm-800 transition hover:border-palm-400 active:scale-95 min-w-0"
+            className="group flex h-10 items-center gap-1 sm:gap-1.5 rounded-full border border-palm-200 bg-white/90 px-2 min-[380px]:px-2.5 sm:px-3 text-xs font-semibold text-palm-800 transition hover:border-palm-400 active:scale-95 min-w-0"
             aria-label={`Change delivery location: ${cityName ?? 'Select'}`}
           >
             <MapPin size={14} className="text-coral-500 shrink-0" />
@@ -129,7 +129,7 @@ export function Header({
             <span className="max-w-[4.5rem] min-[390px]:max-w-[6.25rem] truncate sm:max-w-none">
               {cityName ?? 'Select'}
             </span>
-            <ChevronDown size={13} className="text-palm-400 shrink-0 transition group-hover:translate-y-0.5" />
+            <ChevronDown size={13} className="hidden min-[380px]:block text-palm-400 shrink-0 transition group-hover:translate-y-0.5" />
           </button>
 
           {/* Authentication / Admin / Customer Buttons (Desktop/Tablet header; mobile lives cleanly inside menu drawer) */}

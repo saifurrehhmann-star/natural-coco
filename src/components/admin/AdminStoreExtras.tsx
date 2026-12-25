@@ -56,7 +56,7 @@ export function AdminContactSettings({ settings, onSaveSettings, showToast }: Pr
     <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
         <div className="flex items-center gap-2">
-          <Bell size={18} className="text-palm-700" />
+          <Bell size={18} className="text-palm-700 shrink-0" />
           <div>
             <h3 className="font-display text-base font-extrabold text-palm-900">WhatsApp, Order Alerts, Map &amp; Social Links</h3>
             <p className="text-xs text-palm-500">Where new orders are emailed, and the links shown in the website footer.</p>
@@ -110,7 +110,7 @@ export function AdminPromiseStrip({ settings, onSaveSettings, showToast }: Props
     <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
         <div className="flex items-center gap-2">
-          <Sparkles size={18} className="text-palm-700" />
+          <Sparkles size={18} className="text-palm-700 shrink-0" />
           <div>
             <h3 className="font-display text-base font-extrabold text-palm-900">Strip Under the Banner</h3>
             <p className="text-xs text-palm-500">The green strip shown below the hero banner. An empty line is hidden; leave all empty to hide the strip.</p>
@@ -243,7 +243,7 @@ export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) 
     <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
         <div className="flex items-center gap-2">
-          <Clock size={18} className="text-palm-700" />
+          <Clock size={18} className="text-palm-700 shrink-0" />
           <div>
             <h3 className="font-display text-base font-extrabold text-palm-900">Store Timing</h3>
             <p className="text-xs text-palm-500">Orders are accepted only during these hours (Pakistan time). Outside them the website shows "Store closed".</p>
@@ -282,10 +282,7 @@ export function AdminStoreHours({ settings, onSaveSettings, showToast }: Props) 
         <div>
           <p className="text-sm font-extrabold text-palm-900">Shift</p>
           <p className="text-xs text-palm-500">
-            {saved.closedNow
-              ? 'OFF: no orders are taken, even inside the timing. Customers see "We are not taking any orders right now".'
-              : 'ON: orders are taken during the store timing. Turn it OFF when you are too busy.'}{' '}
-            Saved at once; the same button is at the top of the admin panel.
+            {saved.closedNow ? 'OFF: no orders, even inside the timing.' : 'ON: orders are taken. Turn OFF when too busy.'} Same button as at the top; saved at once.
           </p>
         </div>
         <AdminShiftButton settings={settings} onSaveSettings={onSaveSettings} showToast={showToast} />
@@ -324,10 +321,10 @@ export function AdminShiftButton({ settings, onSaveSettings, showToast }: Props)
       const outsideTiming = !on && !isStoreOpen({ ...hours, closedNow: false });
       showToast(
         on
-          ? '🔴 Shift OFF — the website is not taking orders.'
+          ? '🔴 Shift OFF — orders stopped.'
           : outsideTiming
-            ? `🟢 Shift ON — orders start at the opening time (${formatTime(hours.open)}).`
-            : '🟢 Shift ON — the website is taking orders again.',
+            ? `🟢 Shift ON — orders start at ${formatTime(hours.open)}.`
+            : '🟢 Shift ON — taking orders.',
         6000
       );
     } catch {
@@ -376,7 +373,7 @@ export function AdminOrderSound({ showToast }: Pick<Props, 'showToast'>) {
     <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-palm-100 pb-3">
         <div className="flex items-center gap-2">
-          <Volume2 size={18} className="text-palm-700" />
+          <Volume2 size={18} className="text-palm-700 shrink-0" />
           <div>
             <h3 className="font-display text-base font-extrabold text-palm-900">New Order Sound</h3>
             <p className="text-xs text-palm-500">Rings when a new order arrives while this admin panel is open. Saved on this device only, changes apply at once.</p>
@@ -466,7 +463,7 @@ export function AdminPasswordSettings({ showToast }: Pick<Props, 'showToast'>) {
   return (
     <section className="rounded-3xl border border-palm-200/80 bg-white p-4 sm:p-6 shadow-card space-y-4">
       <div className="flex items-center gap-2 border-b border-palm-100 pb-3">
-        <KeyRound size={18} className="text-palm-700" />
+        <KeyRound size={18} className="text-palm-700 shrink-0" />
         <div>
           <h3 className="font-display text-base font-extrabold text-palm-900">Admin Password</h3>
           <p className="text-xs text-palm-500">Change the password you use to sign in to this panel.</p>
